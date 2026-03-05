@@ -49,7 +49,7 @@ export function render(container) {
       <section class="dashboard-stats">
         <div class="dash-card"><div class="dash-number">${totalUsers}</div><div class="dash-label">\u0412\u0441\u0435\u0433\u043e \u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u0435\u043b\u0435\u0439</div></div>
         <div class="dash-card"><div class="dash-number">${activeToday}</div><div class="dash-label">\u0410\u043a\u0442\u0438\u0432\u043d\u044b \u0441\u0435\u0433\u043e\u0434\u043d\u044f</div></div>
-        <div class="dash-card"><div class="dash-number">${revenue.toLocaleString()}\u20BD</div><div class="dash-label">\u0412\u044b\u0440\u0443\u0447\u043a\u0430</div></div>
+        <div class="dash-card"><div class="dash-number">${revenue.toLocaleString()}\u20B8</div><div class="dash-label">\u0412\u044b\u0440\u0443\u0447\u043a\u0430</div></div>
         <div class="dash-card"><div class="dash-number">+${newSignups}</div><div class="dash-label">\u041d\u043e\u0432\u044b\u0445 \u0437\u0430 \u043d\u0435\u0434\u0435\u043b\u044e</div></div>
       </section>
 
@@ -102,7 +102,7 @@ export function render(container) {
                   <td>#${o.id}</td>
                   <td>${o.user}</td>
                   <td>${o.product}</td>
-                  <td>${o.sum.toLocaleString()}\u20BD</td>
+                  <td>${o.sum.toLocaleString()}\u20B8</td>
                   <td><span class="status-badge status-${o.status === '\u0414\u043e\u0441\u0442\u0430\u0432\u043b\u0435\u043d' ? 'delivered' : o.status === '\u0410\u043a\u0442\u0438\u0432\u0435\u043d' ? 'active' : 'transit'}">${o.status}</span></td>
                   <td>${o.date}</td>
                 </tr>

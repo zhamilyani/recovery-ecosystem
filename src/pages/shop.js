@@ -62,7 +62,7 @@ export function render(container) {
               <div class="cart-item">
                 <div class="cart-item-info">
                   <strong>${item.name}</strong>
-                  <span>${item.price}\u20BD${item.perMonth ? '/\u043c\u0435\u0441' : ''}</span>
+                  <span>${item.price}\u20B8${item.perMonth ? '/\u043c\u0435\u0441' : ''}</span>
                 </div>
                 <div class="cart-item-controls">
                   <button class="qty-btn" data-id="${item.id}" data-action="minus">-</button>
@@ -75,7 +75,7 @@ export function render(container) {
           </div>
           ${cart.length > 0 ? `
             <div class="cart-footer">
-              <div class="cart-total"><strong>\u0418\u0442\u043e\u0433\u043e:</strong> <span>${cartTotal.toLocaleString()}\u20BD</span></div>
+              <div class="cart-total"><strong>\u0418\u0442\u043e\u0433\u043e:</strong> <span>${cartTotal.toLocaleString()}\u20B8</span></div>
               <button class="checkout-btn" id="checkoutBtn">\u041e\u0444\u043e\u0440\u043c\u0438\u0442\u044c \u0437\u0430\u043a\u0430\u0437</button>
             </div>
           ` : ''}
@@ -98,7 +98,7 @@ export function render(container) {
               <h4>${p.name}</h4>
               <p>${p.desc}</p>
               <div class="product-footer">
-                <span class="product-price">${p.price.toLocaleString()}\u20BD${p.perMonth ? '/\u043c\u0435\u0441' : ''}</span>
+                <span class="product-price">${p.price.toLocaleString()}\u20B8${p.perMonth ? '/\u043c\u0435\u0441' : ''}</span>
                 <button class="add-to-cart" data-id="${p.id}">\u0412 \u043a\u043e\u0440\u0437\u0438\u043d\u0443</button>
               </div>
             </div>
@@ -114,7 +114,7 @@ export function render(container) {
             <div class="plan-card ${plan.popular ? 'popular' : ''}" style="--plan-color: ${plan.color}">
               ${plan.popular ? '<div class="popular-badge">\u041f\u043e\u043f\u0443\u043b\u044f\u0440\u043d\u044b\u0439</div>' : ''}
               <h4>${plan.name}</h4>
-              <div class="plan-price"><span>${plan.price}</span>\u20BD/\u043c\u0435\u0441</div>
+              <div class="plan-price"><span>${plan.price}</span>\u20B8/\u043c\u0435\u0441</div>
               <ul class="plan-features">
                 ${plan.features.map(f => '<li>\u2713 ' + f + '</li>').join('')}
               </ul>
