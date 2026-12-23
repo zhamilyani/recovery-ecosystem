@@ -155,7 +155,7 @@ function showExportModal(exportType) {
 
 function exportStudents(from, to, includeNoDate, period) {
   const all = filterByPeriod(students(), from, to, includeNoDate);
-  const header = ['#', 'Имя', 'Сегмент', 'Дата', 'Занятий', 'Вебинаров', 'Ретритов', 'Всего', 'Активность', 'Запрос', 'Цели', 'Проблемы', 'Барьеры', 'Желаемые результаты', 'Индивидуальные особенности'];
+  const header = ['#', 'Имя', 'Сегмент', 'Дата', 'Йога Цигун', 'Вебинаров', 'Ретритов', 'Всего', 'Активность', 'Запрос', 'Цели', 'Проблемы', 'Барьеры', 'Желаемые результаты', 'Индивидуальные особенности'];
   const rows = all
     .sort((a, b) => ((b.weeks||0)+(b.webinars||0)+(b.retreats||0)) - ((a.weeks||0)+(a.webinars||0)+(a.retreats||0)))
     .map((s, i) => {
@@ -181,7 +181,7 @@ function exportDashboard(from, to, includeNoDate, period) {
     [],
     ['Показатель', 'Значение'],
     ['Всего учеников', all.length],
-    ['Занятий посещено', totalW],
+    ['Йога Цигун (посещено)', totalW],
     ['Вебинаров', totalWb],
     ['Ретритов', totalR],
     [''],
@@ -197,7 +197,7 @@ function exportDashboard(from, to, includeNoDate, period) {
     ['Новичок', all.filter(s => activityLevel(s).score === 0).length],
   ];
 
-  const top = [['#', 'Имя', 'Занятий', 'Вебинаров', 'Ретритов', 'Всего', 'Активность']];
+  const top = [['#', 'Имя', 'Йога Цигун', 'Вебинаров', 'Ретритов', 'Всего', 'Активность']];
   all.sort((a, b) => ((b.weeks||0)+(b.webinars||0)+(b.retreats||0)) - ((a.weeks||0)+(a.webinars||0)+(a.retreats||0)))
     .forEach((s, i) => {
       const total = (s.weeks||0)+(s.webinars||0)+(s.retreats||0);
@@ -382,7 +382,7 @@ function renderDashboard(body, all, seg1, seg2, seg3, actHigh, actMid, actLow, a
         <div class="stat-num">${all.length}</div><div class="stat-lbl">Всего учеников</div>
       </div>
       <div class="dash-card stat-card">
-        <div class="stat-num">${totalWeeks}</div><div class="stat-lbl">Занятий посещено</div>
+        <div class="stat-num">${totalWeeks}</div><div class="stat-lbl">Йога Цигун</div>
       </div>
       <div class="dash-card stat-card">
         <div class="stat-num">${totalWeb}</div><div class="stat-lbl">Вебинаров</div>
@@ -424,10 +424,10 @@ function renderDashboard(body, all, seg1, seg2, seg3, actHigh, actMid, actLow, a
 
     <div class="dash-row charts-row">
       <div class="dash-card chart-card wide">
-        <h3>Участие: занятия / вебинары / ретриты</h3>
+        <h3>Участие: йога цигун / вебинары / ретриты</h3>
         <div class="chart-wrap">
           ${barChart([
-            { value: totalWeeks, color: '#06b6d4', label: 'Занятия' },
+            { value: totalWeeks, color: '#06b6d4', label: 'Йога Цигун' },
             { value: totalWeb,   color: '#7c3aed', label: 'Вебинары' },
             { value: totalRet,   color: '#f59e0b', label: 'Ретриты' },
           ])}
@@ -439,7 +439,7 @@ function renderDashboard(body, all, seg1, seg2, seg3, actHigh, actMid, actLow, a
       <h3>Топ-10 активных учеников</h3>
       <div class="table-wrap">
         <table class="crm-tbl">
-          <thead><tr><th>#</th><th>Имя</th><th>Занятий</th><th>Вебинаров</th><th>Ретритов</th><th>Всего</th><th>Активность</th></tr></thead>
+          <thead><tr><th>#</th><th>Имя</th><th>Йога Цигун</th><th>Вебинаров</th><th>Ретритов</th><th>Всего</th><th>Активность</th></tr></thead>
           <tbody>
             ${all.sort((a, b) => ((b.weeks||0)+(b.webinars||0)+(b.retreats||0)) - ((a.weeks||0)+(a.webinars||0)+(a.retreats||0)))
               .slice(0, 10).map((s, i) => {
@@ -566,7 +566,7 @@ function renderCard(s) {
       </div>
 
       <div class="card-stats">
-        <div class="mini-stat"><span>${s.weeks||0}</span><small>занятий</small></div>
+        <div class="mini-stat"><span>${s.weeks||0}</span><small>йога цигун</small></div>
         <div class="mini-stat"><span>${s.webinars||0}</span><small>вебинаров</small></div>
         <div class="mini-stat"><span>${s.retreats||0}</span><small>ретритов</small></div>
         <div class="mini-stat"><span>${total}</span><small>всего</small></div>
