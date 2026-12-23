@@ -1,6 +1,92 @@
 ﻿import { get, set } from '../data/store.js';
 import { isAuthenticated } from '../data/auth.js';
 import { LEVEL_1, LEVEL_2, LEVEL_3, TRIGGER_MEDITATIONS, determineSegment, SEGMENT_NAMES, SEGMENT_COLORS, ALL_PRACTICES } from '../data/practices.js';
+import * as XLSX from 'xlsx';
+
+// ── Excel Export ──
+function downloadXlsx(sheets, filename) {
+  const wb = XLSX.utils.book_new();
+  for (const { name, data } of sheets) {
+    const ws = XLSX.utils.aoa_to_sheet(data);
+    const colWidths = data[0].map((_, ci) => {
+      let max = 10;
+      for (const row of data) { const v = String(row[ci] ?? ''); if (v.length > max) max = v.length; }
+      return { wch: Math.min(max + 2, 40) };
+    });
+    ws['!cols'] = colWidths;
+    XLSX.utils.book_append_sheet(wb, ws, name.substring(0, 31));
+  }
+  XLSX.writeFile(wb, filename);
+}
+
+function exportStudents() {
+  const all = students();
+  const header = ['#', 'Имя', 'Сегмент', 'Занятий', 'Вебинаров', 'Ретритов', 'Всего', 'Активность', 'Запрос', 'Цели', 'Проблемы', 'Барьеры', 'Желаемые результаты', 'Индивидуальные особенности'];
+  const rows = all
+    .sort((a, b) => ((b.weeks||0)+(b.webinars||0)+(b.retreats||0)) - ((a.weeks||0)+(a.webinars||0)+(a.retreats||0)))
+    .map((s, i) => {
+      const total = (s.weeks||0) + (s.webinars||0) + (s.retreats||0);
+      return [i+1, s.name, SEGMENT_NAMES[segmentOf(s)], s.weeks||0, s.webinars||0, s.retreats||0, total, activityLevel(s).label, s.initialRequest||'', s.currentGoals||'', s.problems||'', s.barriers||'', s.desiredResults||'', s.individualNotes||''];
+    });
+  downloadXlsx([{ name: 'Ученики', data: [header, ...rows] }], 'CRM_Ученики.xlsx');
+}
+
+function exportDashboard() {
+  const all = students();
+  const seg1 = all.filter(s => segmentOf(s) === 1);
+  const seg2 = all.filter(s => segmentOf(s) === 2);
+  const seg3 = all.filter(s => segmentOf(s) === 3);
+  const totalW = all.reduce((s, st) => s + (st.weeks||0), 0);
+  const totalWb = all.reduce((s, st) => s + (st.webinars||0), 0);
+  const totalR = all.reduce((s, st) => s + (st.retreats||0), 0);
+
+  const stats = [
+    ['Показатель', 'Значение'],
+    ['Всего учеников', all.length],
+    ['Занятий посещено', totalW],
+    ['Вебинаров', totalWb],
+    ['Ретритов', totalR],
+    [''],
+    ['Сегментация'],
+    ['До Мастера', seg1.length],
+    ['Мастер→Магистр', seg2.length],
+    ['Магистр+', seg3.length],
+    [''],
+    ['Активность'],
+    ['Высокая', all.filter(s => activityLevel(s).score === 3).length],
+    ['Средняя', all.filter(s => activityLevel(s).score === 2).length],
+    ['Низкая', all.filter(s => activityLevel(s).score === 1).length],
+    ['Новичок', all.filter(s => activityLevel(s).score === 0).length],
+  ];
+
+  const top = [['#', 'Имя', 'Занятий', 'Вебинаров', 'Ретритов', 'Всего', 'Активность']];
+  all.sort((a, b) => ((b.weeks||0)+(b.webinars||0)+(b.retreats||0)) - ((a.weeks||0)+(a.webinars||0)+(a.retreats||0)))
+    .forEach((s, i) => {
+      const total = (s.weeks||0)+(s.webinars||0)+(s.retreats||0);
+      top.push([i+1, s.name, s.weeks||0, s.webinars||0, s.retreats||0, total, activityLevel(s).label]);
+    });
+
+  downloadXlsx([
+    { name: 'Сводка', data: stats },
+    { name: 'Рейтинг', data: top },
+  ], 'CRM_Статистика.xlsx');
+}
+
+function exportPractices() {
+  const all = students().filter(s => (s.practices||[]).length > 0);
+  if (all.length === 0) {
+    const data = [['Имя', 'Практики'], ['Нет данных о практиках учеников', '']];
+    downloadXlsx([{ name: 'Практики', data }], 'CRM_Практики.xlsx');
+    return;
+  }
+  const allPractices = [...LEVEL_1, ...LEVEL_2, ...LEVEL_3, ...TRIGGER_MEDITATIONS];
+  const header = ['Имя', 'Сегмент', ...allPractices];
+  const rows = all.map(s => {
+    const pracs = s.practices || [];
+    return [s.name, SEGMENT_NAMES[segmentOf(s)], ...allPractices.map(p => pracs.includes(p) ? '✓' : '')];
+  });
+  downloadXlsx([{ name: 'Практики', data: [header, ...rows] }], 'CRM_Практики.xlsx');
+}
 
 // ── State ──
 let tab = 'dashboard';
@@ -100,6 +186,14 @@ export function render(container) {
           <button class="crm-tab ${tab === 'students' ? 'active' : ''}" data-tab="students">Ученики (${all.length})</button>
           <button class="crm-tab ${tab === 'add' ? 'active' : ''}" data-tab="add">+ Добавить</button>
           <button class="crm-tab ${tab === 'practices' ? 'active' : ''}" data-tab="practices">Практики</button>
+          <div class="export-wrap">
+            <button class="crm-tab export-btn" id="exportToggle">📥 Выгрузить</button>
+            <div class="export-menu" id="exportMenu">
+              <button class="export-item" data-export="students">Список учеников</button>
+              <button class="export-item" data-export="dashboard">Статистика + рейтинг</button>
+              <button class="export-item" data-export="practices">Практики учеников</button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -115,9 +209,30 @@ export function render(container) {
   else if (tab === 'add') renderAddForm(body, container);
   else if (tab === 'practices') renderPractices(body);
 
-  container.querySelectorAll('.crm-tab').forEach(b => {
+  container.querySelectorAll('.crm-tab[data-tab]').forEach(b => {
     b.addEventListener('click', () => { tab = b.dataset.tab; selectedId = null; render(container); });
   });
+
+  // Export dropdown
+  const exportToggle = container.querySelector('#exportToggle');
+  const exportMenu = container.querySelector('#exportMenu');
+  if (exportToggle && exportMenu) {
+    exportToggle.addEventListener('click', (e) => {
+      e.stopPropagation();
+      exportMenu.classList.toggle('open');
+    });
+    document.addEventListener('click', () => exportMenu.classList.remove('open'), { once: true });
+    exportMenu.querySelectorAll('.export-item').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        exportMenu.classList.remove('open');
+        const type = btn.dataset.export;
+        if (type === 'students') exportStudents();
+        else if (type === 'dashboard') exportDashboard();
+        else if (type === 'practices') exportPractices();
+      });
+    });
+  }
 }
 
 function renderDashboard(body, all, seg1, seg2, seg3, actHigh, actMid, actLow, actNew) {
@@ -751,6 +866,23 @@ const CRM_STYLES = `<style>
   transition: all 0.2s;
 }
 .crm-tab.active, .crm-tab:hover { background: var(--accent-purple); color: #fff; border-color: var(--accent-purple); }
+
+/* Export dropdown */
+.export-wrap { position: relative; margin-left: auto; }
+.export-btn { background: #065f46 !important; border-color: #059669 !important; color: #fff !important; }
+.export-btn:hover { background: #059669 !important; }
+.export-menu {
+  display: none; position: absolute; top: 100%; right: 0; margin-top: 4px;
+  background: var(--bg-card); border: 1px solid #334155; border-radius: 8px;
+  min-width: 200px; z-index: 50; overflow: hidden;
+  box-shadow: 0 8px 24px rgba(0,0,0,.4);
+}
+.export-menu.open { display: block; }
+.export-item {
+  display: block; width: 100%; padding: 10px 16px; border: none; background: transparent;
+  color: var(--text-primary); font-size: 0.85rem; cursor: pointer; text-align: left;
+}
+.export-item:hover { background: var(--accent-purple); color: #fff; }
 
 /* Stats */
 .dash-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
