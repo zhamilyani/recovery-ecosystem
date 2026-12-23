@@ -29,19 +29,30 @@ function highlightNav(route) {
 
 function initSidebar() {
   const toggle = document.getElementById('sidebar-toggle');
+  const mobileBtn = document.getElementById('mobile-menu-btn');
   const sidebar = document.getElementById('sidebar');
 
+  function toggleMobile() {
+    sidebar.classList.toggle('open');
+  }
+
   toggle.addEventListener('click', () => {
-    sidebar.classList.toggle('collapsed');
-    document.body.classList.toggle('sidebar-collapsed');
+    if (window.innerWidth < 768) {
+      toggleMobile();
+    } else {
+      sidebar.classList.toggle('collapsed');
+      document.body.classList.toggle('sidebar-collapsed');
+    }
   });
 
-  // Close sidebar on mobile when nav link clicked
+  if (mobileBtn) {
+    mobileBtn.addEventListener('click', toggleMobile);
+  }
+
   document.querySelectorAll('.nav-link').forEach(link => {
     link.addEventListener('click', () => {
       if (window.innerWidth < 768) {
-        sidebar.classList.add('collapsed');
-        document.body.classList.add('sidebar-collapsed');
+        sidebar.classList.remove('open');
       }
     });
   });

@@ -1,288 +1,949 @@
-import { get, set } from '../data/store.js';
-import { getUser, isAuthenticated } from '../data/auth.js';
+﻿import { get, set } from '../data/store.js';
+import { isAuthenticated } from '../data/auth.js';
+import { LEVEL_1, LEVEL_2, LEVEL_3, TRIGGER_MEDITATIONS, determineSegment, SEGMENT_NAMES, SEGMENT_COLORS, ALL_PRACTICES } from '../data/practices.js';
 
-const SAMPLE_USERS = [
-  { id: 1, name: '\u0410\u043d\u043d\u0430 \u041a\u043e\u0437\u043b\u043e\u0432\u0430', email: 'anna@mail.ru', level: 3, points: 450, sub: '\u0420\u0430\u0441\u0448\u0438\u0440\u0435\u043d\u043d\u044b\u0439', regDate: '2025-09-15' },
-  { id: 2, name: '\u0414\u043c\u0438\u0442\u0440\u0438\u0439 \u041c\u043e\u0440\u043e\u0437\u043e\u0432', email: 'dmitry@gmail.com', level: 4, points: 870, sub: '\u041f\u0440\u0435\u043c\u0438\u0443\u043c', regDate: '2025-06-20' },
-  { id: 3, name: '\u0415\u043b\u0435\u043d\u0430 \u0421\u043e\u043a\u043e\u043b\u043e\u0432\u0430', email: 'elena@yandex.ru', level: 2, points: 210, sub: '\u0411\u0430\u0437\u043e\u0432\u044b\u0439', regDate: '2025-12-01' },
-  { id: 4, name: '\u0410\u043b\u0435\u043a\u0441\u0435\u0439 \u0412\u043e\u043b\u043a\u043e\u0432', email: 'alexey@mail.ru', level: 5, points: 1250, sub: '\u041f\u0440\u0435\u043c\u0438\u0443\u043c', regDate: '2025-03-10' },
-  { id: 5, name: '\u041c\u0430\u0440\u0438\u044f \u041f\u0435\u0442\u0440\u043e\u0432\u0430', email: 'maria@gmail.com', level: 4, points: 980, sub: '\u0420\u0430\u0441\u0448\u0438\u0440\u0435\u043d\u043d\u044b\u0439', regDate: '2025-05-22' },
-  { id: 6, name: '\u0421\u0435\u0440\u0433\u0435\u0439 \u0411\u0435\u043b\u043e\u0432', email: 'sergey@yandex.ru', level: 3, points: 540, sub: '\u0420\u0430\u0441\u0448\u0438\u0440\u0435\u043d\u043d\u044b\u0439', regDate: '2025-08-14' },
-  { id: 7, name: '\u0418\u0440\u0438\u043d\u0430 \u0413\u0440\u0438\u0433\u043e\u0440\u044c\u0435\u0432\u0430', email: 'irina@mail.ru', level: 2, points: 430, sub: '\u0411\u0430\u0437\u043e\u0432\u044b\u0439', regDate: '2025-11-05' },
-  { id: 8, name: '\u041f\u0430\u0432\u0435\u043b \u0420\u043e\u043c\u0430\u043d\u043e\u0432', email: 'pavel@gmail.com', level: 2, points: 320, sub: '\u0411\u0430\u0437\u043e\u0432\u044b\u0439', regDate: '2025-10-30' },
-  { id: 9, name: '\u041d\u0430\u0442\u0430\u043b\u044c\u044f \u0424\u0451\u0434\u043e\u0440\u043e\u0432\u0430', email: 'natalia@yandex.ru', level: 2, points: 210, sub: '\u0420\u0430\u0441\u0448\u0438\u0440\u0435\u043d\u043d\u044b\u0439', regDate: '2026-01-12' },
-  { id: 10, name: '\u0412\u0438\u043a\u0442\u043e\u0440 \u041b\u0435\u0431\u0435\u0434\u0435\u0432', email: 'victor@mail.ru', level: 1, points: 150, sub: '\u0411\u0430\u0437\u043e\u0432\u044b\u0439', regDate: '2026-02-18' }
-];
+// ── State ──
+let tab = 'dashboard';
+let search = '';
+let segFilter = 'all';
+let selectedId = null;
+let practiceTab = null;
 
-const SAMPLE_ORDERS = [
-  { id: 1001, user: '\u0410\u043d\u043d\u0430 \u041a.', product: '\u041a\u043e\u0440\u043e\u0431\u043a\u0430 \u0432\u043e\u0441\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u044f', sum: 4900, status: '\u0414\u043e\u0441\u0442\u0430\u0432\u043b\u0435\u043d', date: '2026-03-01' },
-  { id: 1002, user: '\u0414\u043c\u0438\u0442\u0440\u0438\u0439 \u041c.', product: '\u041f\u043e\u0434\u043f\u0438\u0441\u043a\u0430 \u041f\u0440\u0435\u043c\u0438\u0443\u043c', sum: 5990, status: '\u0410\u043a\u0442\u0438\u0432\u0435\u043d', date: '2026-03-02' },
-  { id: 1003, user: '\u0415\u043b\u0435\u043d\u0430 \u0421.', product: '\u0427\u0430\u0439 \u00ab\u0411\u0430\u043b\u0430\u043d\u0441\u00bb', sum: 890, status: '\u0412 \u043f\u0443\u0442\u0438', date: '2026-03-03' },
-  { id: 1004, user: '\u0410\u043b\u0435\u043a\u0441\u0435\u0439 \u0412.', product: '\u041d\u0430\u0431\u043e\u0440 \u043c\u0430\u0441\u0435\u043b', sum: 2400, status: '\u0414\u043e\u0441\u0442\u0430\u0432\u043b\u0435\u043d', date: '2026-03-04' },
-  { id: 1005, user: '\u041c\u0430\u0440\u0438\u044f \u041f.', product: '\u041f\u043e\u0434\u043f\u0438\u0441\u043a\u0430 \u0420\u0430\u0441\u0448\u0438\u0440\u0435\u043d\u043d\u0430\u044f', sum: 2990, status: '\u0410\u043a\u0442\u0438\u0432\u0435\u043d', date: '2026-03-05' }
-];
+// ── Data helpers ──
+function students() { return get('crm_students') || []; }
+function save(list) { set('crm_students', list); }
 
+function activityLevel(s) {
+  const total = (s.weeks || 0) + (s.webinars || 0) + (s.retreats || 0);
+  if (total >= 50) return { label: 'Высокая', cls: 'act-high', score: 3 };
+  if (total >= 20) return { label: 'Средняя', cls: 'act-mid', score: 2 };
+  if (total >= 5)  return { label: 'Низкая', cls: 'act-low', score: 1 };
+  return { label: 'Новичок', cls: 'act-new', score: 0 };
+}
+
+function segmentOf(s) { return determineSegment(s.practices || []); }
+
+// ── Seed initial data if empty ──
+function seedIfEmpty() {
+  if (students().length > 0) return;
+  const raw = SEED_DATA.split('\n').filter(Boolean);
+  const list = raw.map((line, i) => {
+    const [name, w, wb, rt] = line.split('|');
+    return {
+      id: 's_' + (i + 1),
+      name: name.trim(),
+      weeks: +w, webinars: +wb, retreats: +rt,
+      practices: [], joinDate: '', initialRequest: '',
+      currentGoals: '', problems: '', barriers: '',
+      desiredResults: '', individualNotes: '',
+      stateHistory: [],
+    };
+  });
+  save(list);
+}
+
+// ── SVG Charts ──
+function donutChart(segments, size = 160) {
+  const total = segments.reduce((s, d) => s + d.value, 0) || 1;
+  let cum = 0;
+  const r = 60, cx = 80, cy = 80;
+  const paths = segments.map(d => {
+    const start = cum / total * 2 * Math.PI - Math.PI / 2;
+    cum += d.value;
+    const end = cum / total * 2 * Math.PI - Math.PI / 2;
+    const large = d.value / total > 0.5 ? 1 : 0;
+    const x1 = cx + r * Math.cos(start), y1 = cy + r * Math.sin(start);
+    const x2 = cx + r * Math.cos(end), y2 = cy + r * Math.sin(end);
+    return `<path d="M${cx},${cy} L${x1},${y1} A${r},${r} 0 ${large} 1 ${x2},${y2} Z" fill="${d.color}" opacity="0.85"/>`;
+  }).join('');
+  return `<svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}">${paths}
+    <circle cx="${cx}" cy="${cy}" r="38" fill="var(--bg-secondary)"/>
+    <text x="${cx}" y="${cy - 4}" text-anchor="middle" fill="var(--text-primary)" font-size="22" font-weight="bold">${total}</text>
+    <text x="${cx}" y="${cy + 14}" text-anchor="middle" fill="var(--text-secondary)" font-size="10">учеников</text>
+  </svg>`;
+}
+
+function barChart(data, maxH = 100) {
+  const max = Math.max(...data.map(d => d.value), 1);
+  const w = 36, gap = 8;
+  const totalW = data.length * (w + gap);
+  const bars = data.map((d, i) => {
+    const h = (d.value / max) * maxH;
+    const x = i * (w + gap);
+    return `<rect x="${x}" y="${maxH - h}" width="${w}" height="${h}" rx="4" fill="${d.color}" opacity="0.85"/>
+      <text x="${x + w / 2}" y="${maxH + 16}" text-anchor="middle" fill="var(--text-secondary)" font-size="10">${d.label}</text>
+      <text x="${x + w / 2}" y="${maxH - h - 6}" text-anchor="middle" fill="var(--text-primary)" font-size="11" font-weight="bold">${d.value}</text>`;
+  }).join('');
+  return `<svg viewBox="0 0 ${totalW} ${maxH + 24}" width="100%" height="${maxH + 30}" preserveAspectRatio="xMidYMid meet">${bars}</svg>`;
+}
+
+// ── Render ──
 export function render(container) {
   if (!isAuthenticated()) { window.location.hash = '#/auth'; return; }
+  seedIfEmpty();
+  const all = students();
+  const seg1 = all.filter(s => segmentOf(s) === 1);
+  const seg2 = all.filter(s => segmentOf(s) === 2);
+  const seg3 = all.filter(s => segmentOf(s) === 3);
 
-  const totalUsers = SAMPLE_USERS.length;
-  const activeToday = 7;
-  const revenue = SAMPLE_ORDERS.reduce((s, o) => s + o.sum, 0);
-  const newSignups = 3;
-
-  const subCounts = { '\u0411\u0430\u0437\u043e\u0432\u044b\u0439': 0, '\u0420\u0430\u0441\u0448\u0438\u0440\u0435\u043d\u043d\u044b\u0439': 0, '\u041f\u0440\u0435\u043c\u0438\u0443\u043c': 0 };
-  SAMPLE_USERS.forEach(u => { if (subCounts[u.sub] !== undefined) subCounts[u.sub]++; });
-
-  let sortField = get('crmSort') || 'id';
-  let sortDir = get('crmSortDir') || 'asc';
-  const sorted = [...SAMPLE_USERS].sort((a, b) => {
-    const va = a[sortField], vb = b[sortField];
-    const cmp = typeof va === 'string' ? va.localeCompare(vb) : va - vb;
-    return sortDir === 'asc' ? cmp : -cmp;
-  });
+  const actHigh = all.filter(s => activityLevel(s).score === 3).length;
+  const actMid = all.filter(s => activityLevel(s).score === 2).length;
+  const actLow = all.filter(s => activityLevel(s).score === 1).length;
+  const actNew = all.filter(s => activityLevel(s).score === 0).length;
 
   container.innerHTML = `
-    <div class="crm-page">
-      <h2>CRM \u041f\u0430\u043d\u0435\u043b\u044c \u0443\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u0438\u044f</h2>
-
-      <!-- Dashboard Stats -->
-      <section class="dashboard-stats">
-        <div class="dash-card"><div class="dash-number">${totalUsers}</div><div class="dash-label">\u0412\u0441\u0435\u0433\u043e \u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u0435\u043b\u0435\u0439</div></div>
-        <div class="dash-card"><div class="dash-number">${activeToday}</div><div class="dash-label">\u0410\u043a\u0442\u0438\u0432\u043d\u044b \u0441\u0435\u0433\u043e\u0434\u043d\u044f</div></div>
-        <div class="dash-card"><div class="dash-number">${revenue.toLocaleString()}\u20B8</div><div class="dash-label">\u0412\u044b\u0440\u0443\u0447\u043a\u0430</div></div>
-        <div class="dash-card"><div class="dash-number">+${newSignups}</div><div class="dash-label">\u041d\u043e\u0432\u044b\u0445 \u0437\u0430 \u043d\u0435\u0434\u0435\u043b\u044e</div></div>
-      </section>
-
-      <!-- Users Table -->
-      <section class="users-section">
-        <h3>\u041f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u0435\u043b\u0438</h3>
-        <div class="table-wrap">
-          <table class="crm-table">
-            <thead>
-              <tr>
-                <th data-sort="id">ID ${sortField === 'id' ? (sortDir === 'asc' ? '\u25B2' : '\u25BC') : ''}</th>
-                <th data-sort="name">\u0418\u043c\u044f ${sortField === 'name' ? (sortDir === 'asc' ? '\u25B2' : '\u25BC') : ''}</th>
-                <th data-sort="email">Email ${sortField === 'email' ? (sortDir === 'asc' ? '\u25B2' : '\u25BC') : ''}</th>
-                <th data-sort="level">\u0423\u0440\u043e\u0432\u0435\u043d\u044c ${sortField === 'level' ? (sortDir === 'asc' ? '\u25B2' : '\u25BC') : ''}</th>
-                <th data-sort="points">\u0411\u0430\u043b\u043b\u044b ${sortField === 'points' ? (sortDir === 'asc' ? '\u25B2' : '\u25BC') : ''}</th>
-                <th data-sort="sub">\u041f\u043e\u0434\u043f\u0438\u0441\u043a\u0430 ${sortField === 'sub' ? (sortDir === 'asc' ? '\u25B2' : '\u25BC') : ''}</th>
-                <th data-sort="regDate">\u0414\u0430\u0442\u0430 \u0440\u0435\u0433. ${sortField === 'regDate' ? (sortDir === 'asc' ? '\u25B2' : '\u25BC') : ''}</th>
-                <th>\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u044f</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${sorted.map(u => `
-                <tr>
-                  <td>${u.id}</td>
-                  <td>${u.name}</td>
-                  <td>${u.email}</td>
-                  <td><span class="level-pill">${u.level}</span></td>
-                  <td>${u.points}</td>
-                  <td><span class="sub-badge sub-${u.sub === '\u041f\u0440\u0435\u043c\u0438\u0443\u043c' ? 'premium' : u.sub === '\u0420\u0430\u0441\u0448\u0438\u0440\u0435\u043d\u043d\u044b\u0439' ? 'extended' : 'basic'}">${u.sub}</span></td>
-                  <td>${u.regDate}</td>
-                  <td><button class="action-sm" data-user="${u.id}">\u041f\u0440\u043e\u0441\u043c\u043e\u0442\u0440</button></td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
+    <div class="crm">
+      <div class="crm-header">
+        <h2>CRM Школа КосмоЙога</h2>
+        <div class="crm-tabs">
+          <button class="crm-tab ${tab === 'dashboard' ? 'active' : ''}" data-tab="dashboard">Дашборд</button>
+          <button class="crm-tab ${tab === 'students' ? 'active' : ''}" data-tab="students">Ученики (${all.length})</button>
+          <button class="crm-tab ${tab === 'add' ? 'active' : ''}" data-tab="add">+ Добавить</button>
+          <button class="crm-tab ${tab === 'practices' ? 'active' : ''}" data-tab="practices">Практики</button>
         </div>
-      </section>
+      </div>
 
-      <!-- Orders -->
-      <section class="orders-section">
-        <h3>\u041f\u043e\u0441\u043b\u0435\u0434\u043d\u0438\u0435 \u0437\u0430\u043a\u0430\u0437\u044b</h3>
-        <div class="table-wrap">
-          <table class="crm-table">
-            <thead>
-              <tr><th>ID</th><th>\u041a\u043b\u0438\u0435\u043d\u0442</th><th>\u0422\u043e\u0432\u0430\u0440</th><th>\u0421\u0443\u043c\u043c\u0430</th><th>\u0421\u0442\u0430\u0442\u0443\u0441</th><th>\u0414\u0430\u0442\u0430</th></tr>
-            </thead>
-            <tbody>
-              ${SAMPLE_ORDERS.map(o => `
-                <tr>
-                  <td>#${o.id}</td>
-                  <td>${o.user}</td>
-                  <td>${o.product}</td>
-                  <td>${o.sum.toLocaleString()}\u20B8</td>
-                  <td><span class="status-badge status-${o.status === '\u0414\u043e\u0441\u0442\u0430\u0432\u043b\u0435\u043d' ? 'delivered' : o.status === '\u0410\u043a\u0442\u0438\u0432\u0435\u043d' ? 'active' : 'transit'}">${o.status}</span></td>
-                  <td>${o.date}</td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <!-- Subscriptions -->
-      <section class="subs-section">
-        <h3>\u041f\u043e\u0434\u043f\u0438\u0441\u043a\u0438</h3>
-        <div class="subs-grid">
-          ${Object.entries(subCounts).map(([name, count]) => `
-            <div class="sub-stat-card">
-              <div class="sub-stat-count">${count}</div>
-              <div class="sub-stat-name">${name}</div>
-            </div>
-          `).join('')}
-          <div class="sub-stat-card">
-            <div class="sub-stat-count">92%</div>
-            <div class="sub-stat-name">\u041f\u0440\u043e\u0434\u043b\u0435\u043d\u0438\u0435</div>
-          </div>
-        </div>
-      </section>
-
-      <!-- Content Management -->
-      <section class="content-mgmt">
-        <h3>\u0423\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u0438\u0435 \u043a\u043e\u043d\u0442\u0435\u043d\u0442\u043e\u043c</h3>
-        <div class="content-links">
-          <a href="#" class="content-link">\uD83E\uDDD8 \u041f\u0440\u0430\u043a\u0442\u0438\u043a\u0438 (24)</a>
-          <a href="#" class="content-link">\uD83C\uDFB5 \u041c\u0435\u0434\u0438\u0442\u0430\u0446\u0438\u0438 (18)</a>
-          <a href="#" class="content-link">\uD83D\uDCDA \u041b\u0435\u043a\u0446\u0438\u0438 (12)</a>
-          <a href="#" class="content-link">\uD83D\uDCF9 \u0412\u0438\u0434\u0435\u043e (8)</a>
-          <a href="#" class="content-link">\uD83C\uDF1F \u0414\u043e\u0441\u0442\u0438\u0436\u0435\u043d\u0438\u044f (12)</a>
-        </div>
-      </section>
-
-      <!-- Analytics -->
-      <section class="analytics-section">
-        <h3>\u0410\u043d\u0430\u043b\u0438\u0442\u0438\u043a\u0430</h3>
-        <div class="analytics-placeholder">
-          <div class="chart-placeholder">
-            <span>\uD83D\uDCCA</span>
-            <p>Coming soon</p>
-            <small>\u0413\u0440\u0430\u0444\u0438\u043a\u0438 \u0430\u043a\u0442\u0438\u0432\u043d\u043e\u0441\u0442\u0438, \u0434\u043e\u0445\u043e\u0434\u043e\u0432, \u0440\u043e\u0441\u0442\u0430 \u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u0435\u043b\u0435\u0439</small>
-          </div>
-          <div class="chart-placeholder">
-            <span>\uD83D\uDCC8</span>
-            <p>Coming soon</p>
-            <small>\u0412\u043e\u0440\u043e\u043d\u043a\u0430 \u043a\u043e\u043d\u0432\u0435\u0440\u0441\u0438\u0438, \u0440\u0435\u0442\u0435\u043d\u0448\u043d, LTV</small>
-          </div>
-        </div>
-      </section>
+      <div class="crm-body" id="crmBody"></div>
     </div>
-
-    <style>
-      .crm-page { max-width: 1000px; margin: 0 auto; padding: 20px; }
-      .crm-page h2 { color: #e2e8f0; margin: 0 0 20px; }
-      .crm-page h3 { color: #e2e8f0; margin: 0 0 12px; }
-
-      .dashboard-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 28px; }
-      .dash-card {
-        background: #1e293b; border-radius: 12px; padding: 20px; text-align: center;
-        border: 1px solid #334155;
-      }
-      .dash-number { font-size: 1.8rem; font-weight: bold; color: #7c3aed; }
-      .dash-label { font-size: 0.8rem; color: #94a3b8; margin-top: 4px; }
-
-      .users-section, .orders-section, .subs-section, .content-mgmt, .analytics-section {
-        margin-bottom: 28px;
-      }
-
-      .table-wrap { overflow-x: auto; }
-      .crm-table {
-        width: 100%; border-collapse: collapse; background: #1e293b;
-        border-radius: 12px; overflow: hidden;
-      }
-      .crm-table th {
-        background: #0f172a; color: #94a3b8; font-size: 0.8rem; font-weight: 600;
-        padding: 12px 10px; text-align: left; cursor: pointer; white-space: nowrap;
-        user-select: none;
-      }
-      .crm-table th:hover { color: #e2e8f0; }
-      .crm-table td {
-        padding: 10px; color: #cbd5e1; font-size: 0.85rem;
-        border-bottom: 1px solid #334155;
-      }
-      .crm-table tr:last-child td { border-bottom: none; }
-      .crm-table tr:hover td { background: #334155; }
-
-      .level-pill {
-        display: inline-block; padding: 2px 10px; border-radius: 10px;
-        background: #7c3aed22; color: #a78bfa; font-size: 0.8rem; font-weight: bold;
-      }
-      .sub-badge {
-        display: inline-block; padding: 2px 10px; border-radius: 10px;
-        font-size: 0.75rem; font-weight: 600;
-      }
-      .sub-basic { background: #64748b22; color: #94a3b8; }
-      .sub-extended { background: #7c3aed22; color: #a78bfa; }
-      .sub-premium { background: #f59e0b22; color: #fbbf24; }
-
-      .status-badge {
-        display: inline-block; padding: 2px 10px; border-radius: 10px;
-        font-size: 0.75rem; font-weight: 600;
-      }
-      .status-delivered { background: #10b98122; color: #10b981; }
-      .status-active { background: #3b82f622; color: #3b82f6; }
-      .status-transit { background: #f59e0b22; color: #f59e0b; }
-
-      .action-sm {
-        padding: 4px 12px; border: 1px solid #475569; background: #0f172a;
-        color: #94a3b8; border-radius: 6px; cursor: pointer; font-size: 0.75rem;
-      }
-      .action-sm:hover { border-color: #7c3aed; color: #e2e8f0; }
-
-      .subs-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
-      .sub-stat-card {
-        background: #1e293b; border-radius: 12px; padding: 16px; text-align: center;
-        border: 1px solid #334155;
-      }
-      .sub-stat-count { font-size: 1.6rem; font-weight: bold; color: #7c3aed; }
-      .sub-stat-name { font-size: 0.8rem; color: #94a3b8; margin-top: 4px; }
-
-      .content-links { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
-      .content-link {
-        display: block; padding: 14px 16px; background: #1e293b; border-radius: 10px;
-        border: 1px solid #334155; color: #cbd5e1; text-decoration: none;
-        font-size: 0.9rem; transition: all 0.2s;
-      }
-      .content-link:hover { border-color: #7c3aed; color: #e2e8f0; transform: translateY(-2px); }
-
-      .analytics-placeholder { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-      .chart-placeholder {
-        background: #1e293b; border-radius: 12px; padding: 40px; text-align: center;
-        border: 2px dashed #334155;
-      }
-      .chart-placeholder span { font-size: 3rem; }
-      .chart-placeholder p { color: #64748b; margin: 8px 0 4px; font-size: 1.1rem; }
-      .chart-placeholder small { color: #475569; font-size: 0.8rem; }
-
-      @media (max-width: 700px) {
-        .dashboard-stats { grid-template-columns: repeat(2, 1fr); }
-        .subs-grid { grid-template-columns: repeat(2, 1fr); }
-        .analytics-placeholder { grid-template-columns: 1fr; }
-      }
-    </style>
+    ${CRM_STYLES}
   `;
 
-  // Sortable table headers
-  container.querySelectorAll('.crm-table th[data-sort]').forEach(th => {
-    th.addEventListener('click', () => {
-      const field = th.dataset.sort;
-      if (sortField === field) {
-        sortDir = sortDir === 'asc' ? 'desc' : 'asc';
+  const body = container.querySelector('#crmBody');
+
+  if (tab === 'dashboard') renderDashboard(body, all, seg1, seg2, seg3, actHigh, actMid, actLow, actNew);
+  else if (tab === 'students') renderStudents(body, all);
+  else if (tab === 'add') renderAddForm(body, container);
+  else if (tab === 'practices') renderPractices(body);
+
+  container.querySelectorAll('.crm-tab').forEach(b => {
+    b.addEventListener('click', () => { tab = b.dataset.tab; selectedId = null; render(container); });
+  });
+}
+
+function renderDashboard(body, all, seg1, seg2, seg3, actHigh, actMid, actLow, actNew) {
+  const totalWeeks = all.reduce((s, st) => s + (st.weeks || 0), 0);
+  const totalWeb = all.reduce((s, st) => s + (st.webinars || 0), 0);
+  const totalRet = all.reduce((s, st) => s + (st.retreats || 0), 0);
+
+  body.innerHTML = `
+    <div class="dash-row">
+      <div class="dash-card stat-card">
+        <div class="stat-num">${all.length}</div><div class="stat-lbl">Всего учеников</div>
+      </div>
+      <div class="dash-card stat-card">
+        <div class="stat-num">${totalWeeks}</div><div class="stat-lbl">Занятий посещено</div>
+      </div>
+      <div class="dash-card stat-card">
+        <div class="stat-num">${totalWeb}</div><div class="stat-lbl">Вебинаров</div>
+      </div>
+      <div class="dash-card stat-card">
+        <div class="stat-num">${totalRet}</div><div class="stat-lbl">Ретритов</div>
+      </div>
+    </div>
+
+    <div class="dash-row charts-row">
+      <div class="dash-card chart-card">
+        <h3>Сегментация</h3>
+        <div class="chart-wrap">
+          ${donutChart([
+            { value: seg1.length, color: SEGMENT_COLORS[1] },
+            { value: seg2.length, color: SEGMENT_COLORS[2] },
+            { value: seg3.length, color: SEGMENT_COLORS[3] },
+          ])}
+          <div class="legend">
+            <div class="legend-item"><span class="dot" style="background:${SEGMENT_COLORS[1]}"></span>До Мастера (${seg1.length})</div>
+            <div class="legend-item"><span class="dot" style="background:${SEGMENT_COLORS[2]}"></span>Мастер→Магистр (${seg2.length})</div>
+            <div class="legend-item"><span class="dot" style="background:${SEGMENT_COLORS[3]}"></span>Магистр+ (${seg3.length})</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="dash-card chart-card">
+        <h3>Активность учеников</h3>
+        <div class="chart-wrap">
+          ${barChart([
+            { value: actHigh, color: '#10b981', label: 'Высокая' },
+            { value: actMid,  color: '#7c3aed', label: 'Средняя' },
+            { value: actLow,  color: '#f59e0b', label: 'Низкая' },
+            { value: actNew,  color: '#64748b', label: 'Новички' },
+          ])}
+        </div>
+      </div>
+    </div>
+
+    <div class="dash-row charts-row">
+      <div class="dash-card chart-card wide">
+        <h3>Участие: занятия / вебинары / ретриты</h3>
+        <div class="chart-wrap">
+          ${barChart([
+            { value: totalWeeks, color: '#06b6d4', label: 'Занятия' },
+            { value: totalWeb,   color: '#7c3aed', label: 'Вебинары' },
+            { value: totalRet,   color: '#f59e0b', label: 'Ретриты' },
+          ])}
+        </div>
+      </div>
+    </div>
+
+    <div class="dash-card">
+      <h3>Топ-10 активных учеников</h3>
+      <div class="table-wrap">
+        <table class="crm-tbl">
+          <thead><tr><th>#</th><th>Имя</th><th>Занятий</th><th>Вебинаров</th><th>Ретритов</th><th>Всего</th><th>Активность</th></tr></thead>
+          <tbody>
+            ${all.sort((a, b) => ((b.weeks||0)+(b.webinars||0)+(b.retreats||0)) - ((a.weeks||0)+(a.webinars||0)+(a.retreats||0)))
+              .slice(0, 10).map((s, i) => {
+              const act = activityLevel(s);
+              const total = (s.weeks||0)+(s.webinars||0)+(s.retreats||0);
+              return `<tr><td>${i+1}</td><td>${s.name}</td><td>${s.weeks||0}</td><td>${s.webinars||0}</td><td>${s.retreats||0}</td><td><b>${total}</b></td><td><span class="badge ${act.cls}">${act.label}</span></td></tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function renderStudents(body, all) {
+  const filtered = all.filter(s => {
+    if (search && !s.name.toLowerCase().includes(search.toLowerCase())) return false;
+    if (segFilter !== 'all' && segmentOf(s) !== +segFilter) return false;
+    return true;
+  }).sort((a, b) => ((b.weeks||0)+(b.webinars||0)+(b.retreats||0)) - ((a.weeks||0)+(a.webinars||0)+(a.retreats||0)));
+
+  const selected = selectedId ? all.find(s => s.id === selectedId) : null;
+
+  body.innerHTML = `
+    <div class="filters-row">
+      <input type="text" class="crm-search" placeholder="Поиск по имени..." value="${search}" id="crmSearch">
+      <div class="seg-filters">
+        <button class="seg-btn ${segFilter==='all'?'active':''}" data-seg="all">Все</button>
+        <button class="seg-btn ${segFilter==='1'?'active':''}" data-seg="1" style="--sc:${SEGMENT_COLORS[1]}">До Мастера</button>
+        <button class="seg-btn ${segFilter==='2'?'active':''}" data-seg="2" style="--sc:${SEGMENT_COLORS[2]}">Мастер→Магистр</button>
+        <button class="seg-btn ${segFilter==='3'?'active':''}" data-seg="3" style="--sc:${SEGMENT_COLORS[3]}">Магистр+</button>
+      </div>
+      <span class="count-badge">${filtered.length} из ${all.length}</span>
+    </div>
+
+    <div class="students-layout">
+      <div class="students-list">
+        <table class="crm-tbl">
+          <thead><tr><th>Имя</th><th>Сегмент</th><th>Всего</th><th>Активность</th></tr></thead>
+          <tbody>
+            ${filtered.map(s => {
+              const seg = segmentOf(s);
+              const act = activityLevel(s);
+              const total = (s.weeks||0)+(s.webinars||0)+(s.retreats||0);
+              return `<tr class="student-row ${selectedId === s.id ? 'selected' : ''}" data-id="${s.id}">
+                <td>${s.name}</td>
+                <td><span class="seg-pill" style="background:${SEGMENT_COLORS[seg]}22;color:${SEGMENT_COLORS[seg]}">${SEGMENT_NAMES[seg]}</span></td>
+                <td>${total}</td>
+                <td><span class="badge ${act.cls}">${act.label}</span></td>
+              </tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+
+      ${selected ? renderCard(selected) : '<div class="card-placeholder">Выберите ученика для просмотра карточки</div>'}
+    </div>
+  `;
+
+  body.querySelector('#crmSearch').addEventListener('input', e => {
+    search = e.target.value; renderStudents(body, all);
+  });
+  body.querySelectorAll('.seg-btn').forEach(b => {
+    b.addEventListener('click', () => { segFilter = b.dataset.seg; renderStudents(body, all); });
+  });
+  body.querySelectorAll('.student-row').forEach(r => {
+    r.addEventListener('click', () => { selectedId = r.dataset.id; renderStudents(body, all); });
+  });
+
+  // Card save handler
+  const saveBtn = body.querySelector('#saveCard');
+  if (saveBtn) {
+    saveBtn.addEventListener('click', () => {
+      const list = students();
+      const idx = list.findIndex(s => s.id === selectedId);
+      if (idx < 0) return;
+      list[idx].initialRequest = body.querySelector('#fldRequest')?.value || '';
+      list[idx].currentGoals = body.querySelector('#fldGoals')?.value || '';
+      list[idx].problems = body.querySelector('#fldProblems')?.value || '';
+      list[idx].barriers = body.querySelector('#fldBarriers')?.value || '';
+      list[idx].desiredResults = body.querySelector('#fldResults')?.value || '';
+      list[idx].individualNotes = body.querySelector('#fldNotes')?.value || '';
+      save(list);
+      const btn = body.querySelector('#saveCard');
+      btn.textContent = 'Сохранено ✓';
+      setTimeout(() => { btn.textContent = 'Сохранить'; }, 1500);
+    });
+  }
+
+  // Practice toggle handler
+  body.querySelectorAll('.practice-check').forEach(cb => {
+    cb.addEventListener('change', () => {
+      const list = students();
+      const idx = list.findIndex(s => s.id === selectedId);
+      if (idx < 0) return;
+      if (!list[idx].practices) list[idx].practices = [];
+      if (cb.checked) {
+        if (!list[idx].practices.includes(cb.value)) list[idx].practices.push(cb.value);
       } else {
-        sortField = field;
-        sortDir = 'asc';
+        list[idx].practices = list[idx].practices.filter(p => p !== cb.value);
       }
-      set('crmSort', sortField);
-      set('crmSortDir', sortDir);
-      render(container);
+      save(list);
+      renderStudents(body, all.map((s, i) => i === idx ? list[idx] : s));
     });
   });
 
-  // User view buttons
-  container.querySelectorAll('.action-sm').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const user = SAMPLE_USERS.find(u => u.id === parseInt(btn.dataset.user));
-      if (user) {
-        alert(
-          '\u041f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u0435\u043b\u044c: ' + user.name + '\n' +
-          'Email: ' + user.email + '\n' +
-          '\u0423\u0440\u043e\u0432\u0435\u043d\u044c: ' + user.level + '\n' +
-          '\u0411\u0430\u043b\u043b\u044b: ' + user.points + '\n' +
-          '\u041f\u043e\u0434\u043f\u0438\u0441\u043a\u0430: ' + user.sub + '\n' +
-          '\u0420\u0435\u0433\u0438\u0441\u0442\u0440\u0430\u0446\u0438\u044f: ' + user.regDate
-        );
-      }
-    });
+  // Practice tab switching
+  body.querySelectorAll('.prac-tab').forEach(b => {
+    b.addEventListener('click', () => { practiceTab = +b.dataset.plvl; renderStudents(body, all); });
   });
 }
+
+function renderCard(s) {
+  const seg = segmentOf(s);
+  const act = activityLevel(s);
+  const total = (s.weeks||0)+(s.webinars||0)+(s.retreats||0);
+  const prac = s.practices || [];
+
+  return `
+    <div class="student-card">
+      <div class="card-head">
+        <h3>${s.name}</h3>
+        <span class="seg-pill" style="background:${SEGMENT_COLORS[seg]}22;color:${SEGMENT_COLORS[seg]}">${SEGMENT_NAMES[seg]}</span>
+      </div>
+
+      <div class="card-stats">
+        <div class="mini-stat"><span>${s.weeks||0}</span><small>занятий</small></div>
+        <div class="mini-stat"><span>${s.webinars||0}</span><small>вебинаров</small></div>
+        <div class="mini-stat"><span>${s.retreats||0}</span><small>ретритов</small></div>
+        <div class="mini-stat"><span>${total}</span><small>всего</small></div>
+      </div>
+
+      <div class="card-bar">
+        <div class="bar-fill" style="width:${Math.min(total / 73 * 100, 100)}%;background:${SEGMENT_COLORS[seg]}"></div>
+      </div>
+      <div class="bar-label"><span class="badge ${act.cls}">${act.label}</span></div>
+
+      <div class="card-section">
+        <h4>Индивидуальная карта</h4>
+        <label>Запрос при входе</label>
+        <textarea id="fldRequest" rows="2">${s.initialRequest || ''}</textarea>
+        <label>Цели и задачи</label>
+        <textarea id="fldGoals" rows="2">${s.currentGoals || ''}</textarea>
+        <label>Проблемы и сложности</label>
+        <textarea id="fldProblems" rows="2">${s.problems || ''}</textarea>
+        <label>Барьеры</label>
+        <textarea id="fldBarriers" rows="2">${s.barriers || ''}</textarea>
+        <label>Желаемые результаты</label>
+        <textarea id="fldResults" rows="2">${s.desiredResults || ''}</textarea>
+        <label>Индивидуальные особенности</label>
+        <textarea id="fldNotes" rows="2">${s.individualNotes || ''}</textarea>
+        <button class="btn-save" id="saveCard">Сохранить</button>
+      </div>
+
+      <div class="card-section">
+        <h4>Пройденные практики (${prac.length})</h4>
+        <div class="prac-tabs">
+          ${ALL_PRACTICES.map(g => `<button class="prac-tab ${practiceTab === g.level ? 'active' : ''}" data-plvl="${g.level}">${g.name} (${g.items.filter(p => prac.includes(p)).length}/${g.items.length})</button>`).join('')}
+        </div>
+        <div class="prac-list">
+          ${(practiceTab !== null ? ALL_PRACTICES.find(g => g.level === practiceTab) : ALL_PRACTICES[0])?.items.map(p =>
+            `<label class="prac-item"><input type="checkbox" class="practice-check" value="${p}" ${prac.includes(p) ? 'checked' : ''}> ${p}</label>`
+          ).join('') || ''}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderAddForm(body, container) {
+  body.innerHTML = `
+    <div class="add-form">
+      <h3>Добавить ученика</h3>
+      <label>ФИО *</label>
+      <input type="text" id="addName" placeholder="Имя Фамилия" required>
+      <label>Дата прихода</label>
+      <input type="date" id="addDate">
+      <label>Запрос при входе</label>
+      <textarea id="addRequest" rows="3" placeholder="С каким запросом пришёл человек..."></textarea>
+      <label>Цели</label>
+      <textarea id="addGoals" rows="2" placeholder="Какие задачи хочет решить..."></textarea>
+      <button class="btn-save" id="addBtn">Добавить</button>
+    </div>
+  `;
+  body.querySelector('#addBtn').addEventListener('click', () => {
+    const name = body.querySelector('#addName').value.trim();
+    if (!name) return;
+    const list = students();
+    list.push({
+      id: 's_' + Date.now(),
+      name,
+      weeks: 0, webinars: 0, retreats: 0,
+      practices: [],
+      joinDate: body.querySelector('#addDate').value || '',
+      initialRequest: body.querySelector('#addRequest').value || '',
+      currentGoals: body.querySelector('#addGoals').value || '',
+      problems: '', barriers: '', desiredResults: '', individualNotes: '',
+      stateHistory: [],
+    });
+    save(list);
+    tab = 'students';
+    render(container);
+  });
+}
+
+function renderPractices(body) {
+  body.innerHTML = `
+    <div class="practices-overview">
+      <h3>Система практик и уровней</h3>
+      <div class="levels-grid">
+        ${ALL_PRACTICES.map(g => {
+          const color = g.level === 0 ? '#ec4899' : SEGMENT_COLORS[g.level] || '#64748b';
+          return `
+            <div class="level-card" style="border-color:${color}40">
+              <div class="level-head" style="color:${color}">
+                <span class="level-dot" style="background:${color}"></span>
+                ${g.name}
+                <span class="level-count">${g.items.length}</span>
+              </div>
+              <div class="level-items">
+                ${g.items.map(p => `<span class="prac-pill">${p}</span>`).join('')}
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </div>
+  `;
+}
+
+// ── Seed data (top 150 real students from xlsx) ──
+const SEED_DATA = `Тамара Хабирянова|55|12|8
+Женя Калинина|55|13|7
+Наталья Мухина|53|12|8
+Алла Покоякова|53|12|8
+Дима Молчанов|53|12|8
+Жулдыз Шарипова|53|12|8
+Эдуард Золотухин|53|12|8
+Ксюша Дворникова|53|12|8
+Катя Бурая|53|12|8
+Катя Горбенко|53|12|7
+Катя Дворникова|52|12|8
+Оля Дмитриева|52|12|8
+Денис Личман|52|12|8
+Саша Мухин|52|12|8
+Наталья Малышева|52|12|7
+Анна Низовцева|52|12|7
+Света Белова|51|12|8
+Петр Юркевич|51|11|8
+Ира Долотко|50|12|8
+Таня Лазукина|53|12|4
+Василий Землянкин|50|12|7
+Вера Махаева|51|12|5
+Юля Хамрай|48|12|8
+Лена Гжибовская|53|12|2
+Саша Жук|51|12|4
+Лена Колесникова|52|12|2
+Оксана Петухова|50|12|4
+Люба Абразей|52|12|2
+Таня Малова|51|11|3
+Лена Новикова|45|12|8
+Виктория Рослякова|52|12|1
+Оля Ортнер|50|11|4
+Настя Керова|50|12|2
+Вера Старикова|50|12|2
+Лидия Глазкова|51|10|2
+Олег Дробенко|50|12|1
+Таня Дробенко|50|12|1
+Денис Ерасов|50|12|1
+Наталья Гуденко|50|12|1
+Валерия Лоренс|51|7|4
+Люда Кудряшова|50|12|0
+Максим Лещенко|50|12|0
+Оля Доминова|50|12|0
+Лена Ушакова|46|11|4
+Сергей Цыганков|53|0|7
+Ира Коробко|48|12|0
+Сергей Рудычев|48|12|0
+Люда Бирюля|50|10|0
+Александр Гребенев|48|10|2
+Аня Тарасова|47|12|1
+Евгений Олейников|46|11|2
+Лена Галкина|47|11|1
+Кристина Калюжа|47|11|1
+Света Шкюдитис|50|9|0
+Света Иванова|47|10|1
+Армаан Граф|51|5|2
+Лусине Граф|51|5|2
+Наталья Кулешова|44|12|1
+Люда Сидоренко|45|12|0
+Наталья Быстрова|43|12|2
+Аня Кипина|47|9|0
+Алексей Дорн|42|12|1
+Евгений Сердюков|51|3|1
+Ира Фадеева|49|6|0
+Наталья Яковлева|43|12|0
+Вика Шиян|42|10|3
+Таня Ракинова|37|9|8
+Диана Петухова|37|11|6
+Марина Чернова|42|10|2
+Света Кеба|44|7|3
+Алена Чернова|42|10|1
+Яна Ходанецкая|42|7|3
+Юра Фролов|38|12|2
+Наталья Грошева|46|6|0
+Люба Зайцева|43|8|1
+Паша Емельянов|48|3|0
+Марина Каркавцева|47|4|0
+Юля Никитюк|41|9|0
+Таня Яковлева|41|9|0
+Люба Лупешко|47|2|0
+Лилия Тимофеева|32|12|4
+Лена Владимировна|39|8|1
+Галина Генадьевна|47|0|0
+Таня Юдина|40|5|1
+Альфред Якупов|39|4|3
+Жамантаева Шолпан|42|2|0
+Лидия Павленко|31|12|0
+Вика Лашкарава|39|3|1
+Лена Кудеярова|36|6|1
+Лена Сафонова|35|5|3
+Саша Личман|28|7|8
+Юля Щегольская|26|12|3
+Люда Ивлиева|26|12|3
+Нейля Айметова|35|3|0
+Ната Жук|29|7|2
+Радослава Йовчева|33|5|0
+Настя Холмова|31|7|0
+Андрей Яценко|34|1|2
+Степа Фомичев|26|11|0
+Добромира Полименова|31|5|1
+Юля Кононова|29|7|0
+Ира Кошкина|26|9|0
+Павлина Шевченко|29|6|0
+Лидия Чукина|23|9|2
+Лена Коносевич|21|12|0
+Денис Трофимович|25|5|3
+Света Кириченко|21|11|1
+Кирилл Кустов|22|11|0
+Марина Трубникова|18|12|2
+Инна Дергачева|17|9|5
+Александра Личман|26|5|0
+Драгана Чакыч|20|7|4
+Ира Рохоева|29|2|0
+Таня Назаренко|31|0|0
+Люда Гапичева|31|0|0
+Оксана Сажина|26|3|1
+Алексей Матренников|25|3|2
+Тиит Луигас|28|1|0
+Лена Камардина|16|11|2
+Вера Кудрина|24|4|1
+Арайлым Шарипова|22|3|4
+Ната Муляр|22|5|2
+Ира Михайлова|25|4|0
+Юля Казакова|28|0|1
+Александр Репкин|10|12|7
+Анна Понамарева|26|2|0
+Анна Дубкова|25|1|0
+Настя Долгополова|11|10|5
+Александр Григорьев|14|12|0
+Марина Кузнецова|24|1|1
+Света Яшина|5|12|8
+Таня Грасмик|19|4|1
+Лена Косовская|13|4|7
+Оля Хмель|12|11|0
+Юля Конова|19|4|0
+Добромира|16|4|3
+Габриэлла Лука|22|0|0
+Света Ефимова|20|2|0
+Олег Цыгаркин|21|0|0
+Даша Чукина|19|1|1
+Таня Коробейникова|16|5|0
+Вадим Трохов|14|6|0
+Лена Шабарина|11|8|0
+Оксана Савельева|15|4|0
+Ира Щаникова|12|5|2
+Люда Батурко|13|4|2
+Астриде Скулме|12|6|0
+Евгения Савина|8|10|0
+Алексис|5|10|3
+Надя Тен|5|10|3
+Люба Алексеева|11|4|2
+Айнура Шарипова|3|8|6
+Таня Ежикеева|13|3|0
+Алексей Срибный|7|9|0
+Юля Бычкова|16|0|0
+Ира Пустоселова|11|4|0
+Арай Шарипова|11|3|1
+Лена Волкова|14|0|1
+Валя Зирбернагель|2|12|1
+Алла Сосновских|7|7|0
+Света Даниелян|13|1|0
+Мария Харитонова|14|0|0
+Андрей Леонидов|7|6|1
+Анна Стрелецка|13|1|0
+Эдуард Никитсин|1|11|2
+Настя Цимбал|1|11|2
+Света Дмитриева|3|10|0
+Лена Кашина|10|2|1
+Антон Переладов|8|5|0
+Лилия Полякова|7|5|1
+Оля Морозова|12|0|0
+Настя Матвеева|9|2|0
+Лена Дубровина|11|0|0
+Нина Подлипняк|8|3|0
+Оля Максимова|6|5|0
+Катя Яцура|8|3|0
+Таня Токарева|8|3|0
+Лена Охотникова|0|11|0
+Ира Гурина|9|1|0
+Алена Сивова|10|0|0
+Таня Рубанкова|7|3|0
+Алина Абсултанова|8|1|1
+Дмитрий Броди|8|1|1
+Елени Монокроусси|0|10|0
+Наиль Зинатуллин|9|0|0
+Оля Антонова|7|2|0
+Шабалина Оксана|7|2|0
+Ира Сорока|0|8|1
+Ева|2|0|7
+Путимир|3|0|6
+Таня Камнева|5|3|0
+Шолпан Жамантаева|8|0|0
+Наталья Купцова|6|2|0
+Валя Перепускова|6|2|0
+Ира Даутова|4|4|0
+Сергей Климаков|0|8|0
+Руслан Габец|2|0|6
+Влад Зенов|7|0|0
+Лена Хлынина|7|0|0
+Люба Котлова|6|1|0
+Гульшат Садардинова|3|4|0
+Оксана Кутлукова|3|0|4
+Катя Симонова|7|0|0
+Таня Костицина|2|5|0
+Дима Ким|7|0|0
+Лена Михайличенко|1|5|1
+Надежда Бочагова|7|0|0
+Алексей Солнышков|0|7|0
+Настя Пащенко|0|5|2
+Ирина Веннергрунд|5|1|0
+Оксана Шабалина|3|1|2
+Наталья Зенова|5|0|0
+Алекс Саитадзе|4|1|0
+Люда Моруз|3|0|2
+Света Шатц|3|2|0
+Таня Лыжова|3|2|0
+Тамара Левашова|1|4|0
+Лена Зорькина|2|2|1
+Ксения Гомонова|0|5|0
+Ирина Виннергрунд|4|0|0
+Манчук Джумагулова|4|0|0
+Женя Олейников|3|1|0
+Юлия Кононова|3|1|0
+Люда Мурашева|4|0|0
+Ира Горда|3|0|1
+Алекс Головченко|2|1|1
+Оля Соцкова|3|1|0
+Лена Файзулина|3|1|0
+Ира Корниенко|3|1|0
+Наташа Любчик|1|3|0
+Лена Романенко|3|0|0
+Алексей Хлынин|3|0|0
+Жамиля Ни|3|0|0
+Алена Ивановская|3|0|0
+Валентина Лопарева|1|2|0
+Люда Морозова|2|0|1
+Анна Броди|1|2|0
+Катя Захарова|3|0|0
+Лариса Жогликова|2|1|0
+Марина Казакова|1|2|0
+Алла Прокопенко|1|2|0
+Андрей Эрхардт|2|1|0
+Игорь Беличко|1|2|0
+Виталий Бутенко|1|2|0
+Виктор Николаенко|0|3|0
+Света Блоцкая|0|3|0
+Александра Зенина|2|0|0
+Света Чернецкая|2|0|0
+Валя Козуб|2|0|0
+Николай Михайличенко|2|0|0
+Ирина Ручушкина|2|0|0
+Жанна Гусева|2|0|0
+Лиза Рудычева|2|0|0
+Таня Федун|2|0|0
+Ирина Парамонова|2|0|0
+Александр Парфиненко|0|1|1
+Нелли Эрвлад|0|2|0
+Гомонова Ксения|0|2|0
+Михаил Ежикеев|0|2|0
+Галина Трасцин|1|1|0
+Александр Сосновских|0|2|0
+Мария Белл|0|2|0
+Люда Курицина|1|0|0
+Руслан  Ци|1|0|0
+Ирина Ярофеева|1|0|0
+Илья Ястребов|1|0|0
+Мария Арт|1|0|0
+Анна Шишнева|1|0|0
+Инна Боляева|1|0|0
+Валентина Дрозд|1|0|0
+Яна Боброва|1|0|0
+Алексей Шоповалов|1|0|0
+Алексей Шаповалов|1|0|0
+Юля Б|1|0|0
+Юля Соловьева|1|0|0
+Яна Ходнацекая|1|0|0
+Лена Коржик|1|0|0
+Жанна Болдырева|1|0|0
+Жанна Болыдрева|1|0|0
+Наталья Васелькова|1|0|0
+Самал Казмагамбетова|1|0|0
+Надя Волкова|1|0|0
+Таня Исаева|1|0|0
+Евгений Шлыков|1|0|0
+Анна Гребенев|1|0|0
+Тамара Мазуренко|1|0|0
+Виктория Поздянкова|1|0|0
+Нелли Эльвард|1|0|0
+Надежда Богачева|1|0|0
+Нина Потемина|1|0|0
+Вероника Кудрина|1|0|0
+Наталья Ромашова|1|0|0
+Люда Вершинина|1|0|0
+Регина Бесчастнова|1|0|0
+Лука Габриэлла|1|0|0
+Нелли Ервлад|0|1|0
+Лена Завгородняя|0|1|0
+Алена Абаленская|0|1|0
+Вальтер Эрвлад|0|1|0
+Елизавета Рудычева|0|1|0
+Наталья Зозулина|0|0|1
+Оля Ростовская|0|1|0
+Юля Шарапова|0|0|1
+Наталья Мигун|0|1|0
+Наталья Германия|0|1|0
+Денис Евстифейкин|0|0|1
+Катя Каменских|0|1|0
+Виктория Позднякова|0|1|0
+Замира Омарова|0|1|0
+Ира Викол|0|1|0
+Павел Иванов|0|0|1
+Дима Чернявский|0|1|0
+Люба Ефремова|0|1|0
+Русик Габец|1|0|0
+Алина Сентякова|0|1|0
+Диана Якушева|0|1|0
+Татьяна Соловьева|0|1|0
+Алена Ибрагимова|1|0|0`;
+
+// ── Styles ──
+const CRM_STYLES = `<style>
+.crm { max-width: 100%; padding: 0; }
+.crm-header { margin-bottom: 20px; }
+.crm-header h2 { color: var(--text-primary); margin: 0 0 12px; font-size: 1.4rem; }
+.crm-tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+.crm-tab {
+  padding: 8px 18px; border: 1px solid #334155; background: transparent;
+  color: var(--text-secondary); border-radius: 8px; cursor: pointer; font-size: 0.85rem;
+  transition: all 0.2s;
+}
+.crm-tab.active, .crm-tab:hover { background: var(--accent-purple); color: #fff; border-color: var(--accent-purple); }
+
+/* Stats */
+.dash-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+.dash-card { background: var(--bg-card); border-radius: var(--radius); padding: 16px; border: 1px solid #334155; }
+.stat-card { text-align: center; }
+.stat-num { font-size: 1.8rem; font-weight: bold; color: var(--accent-purple); }
+.stat-lbl { font-size: 0.8rem; color: var(--text-secondary); margin-top: 2px; }
+
+/* Charts */
+.charts-row { grid-template-columns: 1fr 1fr; }
+.chart-card h3 { color: var(--text-primary); font-size: 0.95rem; margin: 0 0 12px; }
+.chart-card.wide { grid-column: 1/-1; }
+.chart-wrap { display: flex; align-items: center; gap: 20px; justify-content: center; flex-wrap: wrap; }
+.legend { display: flex; flex-direction: column; gap: 8px; }
+.legend-item { display: flex; align-items: center; gap: 8px; font-size: 0.82rem; color: var(--text-secondary); }
+.dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+
+/* Table */
+.table-wrap { overflow-x: auto; }
+.crm-tbl { width: 100%; border-collapse: collapse; }
+.crm-tbl th {
+  background: rgba(0,0,0,0.3); color: var(--text-secondary); font-size: 0.78rem;
+  font-weight: 600; padding: 10px 8px; text-align: left; white-space: nowrap;
+}
+.crm-tbl td { padding: 8px; color: var(--text-primary); font-size: 0.84rem; border-bottom: 1px solid #1e293b; }
+.crm-tbl tr:hover td { background: rgba(124,58,237,0.08); }
+.student-row { cursor: pointer; }
+.student-row.selected td { background: rgba(124,58,237,0.15); }
+
+/* Badges */
+.badge { padding: 2px 10px; border-radius: 10px; font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
+.act-high { background: #10b98122; color: #10b981; }
+.act-mid { background: #7c3aed22; color: #a78bfa; }
+.act-low { background: #f59e0b22; color: #f59e0b; }
+.act-new { background: #64748b22; color: #94a3b8; }
+.seg-pill { padding: 2px 10px; border-radius: 10px; font-size: 0.72rem; font-weight: 600; white-space: nowrap; }
+
+/* Filters */
+.filters-row { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+.crm-search {
+  flex: 1; min-width: 200px; padding: 8px 14px; border-radius: 8px;
+  border: 1px solid #334155; background: var(--bg-secondary); color: var(--text-primary);
+  font-size: 0.9rem; outline: none;
+}
+.crm-search:focus { border-color: var(--accent-purple); }
+.seg-filters { display: flex; gap: 4px; }
+.seg-btn {
+  padding: 6px 12px; border: 1px solid #334155; background: transparent;
+  color: var(--text-secondary); border-radius: 6px; cursor: pointer; font-size: 0.78rem;
+}
+.seg-btn.active { background: var(--sc, var(--accent-purple)); color: #fff; border-color: transparent; }
+.count-badge { font-size: 0.8rem; color: var(--text-secondary); }
+
+/* Layout */
+.students-layout { display: grid; grid-template-columns: 1fr 400px; gap: 16px; }
+.students-list { background: var(--bg-card); border-radius: var(--radius); padding: 0; overflow: hidden; max-height: 70vh; overflow-y: auto; }
+.card-placeholder {
+  background: var(--bg-card); border-radius: var(--radius); padding: 40px;
+  text-align: center; color: var(--text-secondary); border: 2px dashed #334155;
+  display: flex; align-items: center; justify-content: center;
+}
+
+/* Student card */
+.student-card {
+  background: var(--bg-card); border-radius: var(--radius); padding: 16px;
+  max-height: 70vh; overflow-y: auto;
+}
+.card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.card-head h3 { color: var(--text-primary); margin: 0; font-size: 1.1rem; flex: 1; }
+.card-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+.mini-stat { text-align: center; background: rgba(0,0,0,0.2); border-radius: 8px; padding: 8px 4px; }
+.mini-stat span { display: block; font-size: 1.2rem; font-weight: bold; color: var(--accent-purple); }
+.mini-stat small { font-size: 0.7rem; color: var(--text-secondary); }
+.card-bar { height: 6px; background: #1e293b; border-radius: 3px; overflow: hidden; margin-bottom: 4px; }
+.bar-fill { height: 100%; border-radius: 3px; transition: width 0.3s; }
+.bar-label { display: flex; justify-content: flex-end; margin-bottom: 12px; }
+
+.card-section { margin-top: 16px; border-top: 1px solid #334155; padding-top: 12px; }
+.card-section h4 { color: var(--text-primary); font-size: 0.9rem; margin: 0 0 8px; }
+.card-section label { display: block; font-size: 0.78rem; color: var(--text-secondary); margin: 8px 0 4px; }
+.card-section textarea {
+  width: 100%; padding: 8px; border-radius: 6px; border: 1px solid #334155;
+  background: var(--bg-secondary); color: var(--text-primary); font-size: 0.84rem;
+  resize: vertical; font-family: inherit;
+}
+.btn-save {
+  margin-top: 10px; padding: 8px 20px; background: var(--gradient-main);
+  color: #fff; border: none; border-radius: 8px; cursor: pointer; font-size: 0.85rem;
+}
+.btn-save:hover { opacity: 0.9; }
+
+/* Practices */
+.prac-tabs { display: flex; gap: 4px; margin-bottom: 10px; flex-wrap: wrap; }
+.prac-tab {
+  padding: 4px 10px; border: 1px solid #334155; background: transparent;
+  color: var(--text-secondary); border-radius: 6px; cursor: pointer; font-size: 0.72rem;
+}
+.prac-tab.active { background: var(--accent-purple); color: #fff; border-color: transparent; }
+.prac-list { display: grid; grid-template-columns: 1fr; gap: 2px; max-height: 200px; overflow-y: auto; }
+.prac-item {
+  display: flex; align-items: center; gap: 6px; padding: 4px 8px;
+  font-size: 0.8rem; color: var(--text-secondary); cursor: pointer; border-radius: 4px;
+}
+.prac-item:hover { background: rgba(124,58,237,0.1); }
+.prac-item input { accent-color: var(--accent-purple); }
+
+/* Add form */
+.add-form { max-width: 500px; }
+.add-form h3 { color: var(--text-primary); margin: 0 0 16px; }
+.add-form label { display: block; font-size: 0.82rem; color: var(--text-secondary); margin: 10px 0 4px; }
+.add-form input, .add-form textarea {
+  width: 100%; padding: 8px 12px; border-radius: 8px; border: 1px solid #334155;
+  background: var(--bg-secondary); color: var(--text-primary); font-size: 0.9rem; font-family: inherit;
+}
+
+/* Practices overview */
+.practices-overview h3 { color: var(--text-primary); margin: 0 0 16px; }
+.levels-grid { display: grid; gap: 16px; }
+.level-card { background: var(--bg-card); border-radius: var(--radius); padding: 16px; border-left: 3px solid; }
+.level-head { font-weight: 600; font-size: 0.95rem; display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.level-dot { width: 10px; height: 10px; border-radius: 50%; }
+.level-count { font-size: 0.75rem; background: rgba(255,255,255,0.1); padding: 1px 8px; border-radius: 10px; }
+.level-items { display: flex; flex-wrap: wrap; gap: 6px; }
+.prac-pill {
+  padding: 3px 10px; background: rgba(255,255,255,0.05); border-radius: 12px;
+  font-size: 0.75rem; color: var(--text-secondary); border: 1px solid #334155;
+}
+
+/* ── Tablet (≤1024px) ── */
+@media (max-width: 1024px) {
+  .students-layout { grid-template-columns: 1fr 340px; }
+}
+
+/* ── Small tablet (≤900px) ── */
+@media (max-width: 900px) {
+  .dash-row { grid-template-columns: repeat(2, 1fr); }
+  .charts-row { grid-template-columns: 1fr; }
+  .students-layout { grid-template-columns: 1fr; }
+  .student-card { max-height: none; }
+  .students-list { max-height: 40vh; }
+}
+
+/* ── Mobile (≤768px) ── */
+@media (max-width: 768px) {
+  .crm { padding: 0; padding-top: 48px; }
+  .crm-header { padding-left: 56px; }
+  .crm-header h2 { font-size: 1.15rem; }
+  .crm-tabs { gap: 4px; }
+  .crm-tab { padding: 6px 12px; font-size: 0.78rem; }
+
+  .dash-row { grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 10px; }
+  .dash-card { padding: 12px; }
+  .stat-num { font-size: 1.4rem; }
+  .stat-lbl { font-size: 0.72rem; }
+
+  .filters-row { flex-direction: column; align-items: stretch; gap: 8px; }
+  .crm-search { min-width: 0; width: 100%; }
+  .seg-filters { flex-wrap: wrap; }
+  .seg-btn { padding: 5px 8px; font-size: 0.72rem; }
+
+  .students-list { max-height: 35vh; }
+  .card-placeholder { padding: 20px; min-height: 100px; }
+
+  .card-head { flex-wrap: wrap; }
+  .card-stats { grid-template-columns: repeat(4, 1fr); gap: 4px; }
+  .mini-stat span { font-size: 1rem; }
+  .mini-stat small { font-size: 0.65rem; }
+
+  .prac-tabs { gap: 3px; }
+  .prac-tab { font-size: 0.65rem; padding: 3px 7px; }
+
+  .add-form { max-width: 100%; }
+}
+
+/* ── Small phone (≤480px) ── */
+@media (max-width: 480px) {
+  .crm-header h2 { font-size: 1rem; }
+  .crm-tab { padding: 5px 10px; font-size: 0.72rem; }
+
+  .dash-row { grid-template-columns: 1fr 1fr; gap: 6px; }
+  .stat-num { font-size: 1.2rem; }
+
+  .chart-wrap { flex-direction: column; gap: 10px; }
+  .legend { flex-direction: row; flex-wrap: wrap; gap: 4px 12px; }
+  .legend-item { font-size: 0.72rem; }
+
+  .crm-tbl th { font-size: 0.7rem; padding: 6px 4px; }
+  .crm-tbl td { font-size: 0.76rem; padding: 6px 4px; }
+
+  .card-stats { grid-template-columns: repeat(2, 1fr); }
+  .card-section textarea { font-size: 0.8rem; }
+  .prac-tab { font-size: 0.6rem; padding: 2px 6px; }
+  .prac-item { font-size: 0.74rem; }
+  .seg-pill { font-size: 0.65rem; padding: 2px 6px; }
+}
+</style>`;

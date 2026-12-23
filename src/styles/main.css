@@ -139,6 +139,16 @@ h1, h2, h3, h4, h5, h6 {
   grid-template-columns: var(--sidebar-collapsed) 1fr;
 }
 
+#app {
+  margin-left: var(--sidebar-width);
+  transition: var(--transition);
+}
+
+.sidebar-collapsed #app,
+body.sidebar-collapsed #app {
+  margin-left: var(--sidebar-collapsed);
+}
+
 .main-content {
   padding: 32px;
   max-width: 1400px;
@@ -953,6 +963,10 @@ h1, h2, h3, h4, h5, h6 {
 
   .app-layout {
     grid-template-columns: 1fr;
+  }
+
+  #app {
+    margin-left: 0;
   }
 
   #sidebar {
