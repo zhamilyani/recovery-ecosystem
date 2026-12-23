@@ -19,20 +19,155 @@ function downloadXlsx(sheets, filename) {
   XLSX.writeFile(wb, filename);
 }
 
-function exportStudents() {
-  const all = students();
-  const header = ['#', 'Имя', 'Сегмент', 'Занятий', 'Вебинаров', 'Ретритов', 'Всего', 'Активность', 'Запрос', 'Цели', 'Проблемы', 'Барьеры', 'Желаемые результаты', 'Индивидуальные особенности'];
+// ── Date filter helpers ──
+function formatPeriod(from, to) {
+  const parts = [];
+  if (from) parts.push(`с ${from}`);
+  if (to) parts.push(`по ${to}`);
+  return parts.length ? parts.join(' ') : 'Все даты';
+}
+
+function filterByPeriod(list, from, to, includeNoDate) {
+  if (!from && !to) return list;
+  return list.filter(s => {
+    if (!s.joinDate) return includeNoDate;
+    const d = s.joinDate;
+    if (from && d < from) return false;
+    if (to && d > to) return false;
+    return true;
+  });
+}
+
+function showExportModal(exportType) {
+  const existing = document.getElementById('exportModal');
+  if (existing) existing.remove();
+
+  const hasAnyDates = students().some(s => s.joinDate);
+  const labels = { students: 'Список учеников', dashboard: 'Статистика + рейтинг', practices: 'Практики учеников' };
+
+  const modal = document.createElement('div');
+  modal.id = 'exportModal';
+  modal.className = 'export-modal-overlay';
+  modal.innerHTML = `
+    <div class="export-modal">
+      <div class="export-modal-header">
+        <h3>📥 ${labels[exportType] || 'Выгрузка'}</h3>
+        <button class="export-modal-close" id="exportModalClose">✕</button>
+      </div>
+      <div class="export-modal-body">
+        <div class="export-period-row">
+          <label>Период отчёта:</label>
+          <div class="export-period-preset">
+            <button class="period-btn active" data-period="all">Всё время</button>
+            <button class="period-btn" data-period="month">Месяц</button>
+            <button class="period-btn" data-period="quarter">Квартал</button>
+            <button class="period-btn" data-period="year">Год</button>
+            <button class="period-btn" data-period="custom">Свой</button>
+          </div>
+        </div>
+        <div class="export-date-row" id="exportDateRow" style="display:none">
+          <div class="export-date-field">
+            <label>С:</label>
+            <input type="date" id="exportFrom" />
+          </div>
+          <div class="export-date-field">
+            <label>По:</label>
+            <input type="date" id="exportTo" />
+          </div>
+        </div>
+        <div class="export-nodate-row">
+          <label><input type="checkbox" id="exportIncludeNoDate" checked /> Включить учеников без даты${hasAnyDates ? '' : ' (даты не заполнены — будут все)'}</label>
+        </div>
+        <div class="export-preview" id="exportPreview">Будет выгружено: <strong>${students().length}</strong> учеников</div>
+      </div>
+      <div class="export-modal-footer">
+        <button class="export-modal-cancel" id="exportModalCancel">Отмена</button>
+        <button class="export-modal-go" id="exportModalGo">Выгрузить .xlsx</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(modal);
+
+  const fromEl = modal.querySelector('#exportFrom');
+  const toEl = modal.querySelector('#exportTo');
+  const dateRow = modal.querySelector('#exportDateRow');
+  const noDateEl = modal.querySelector('#exportIncludeNoDate');
+  const preview = modal.querySelector('#exportPreview');
+
+  function updatePreview() {
+    const filtered = filterByPeriod(students(), fromEl.value, toEl.value, noDateEl.checked);
+    preview.innerHTML = `Будет выгружено: <strong>${filtered.length}</strong> учеников`;
+  }
+
+  function setPeriod(p) {
+    const today = new Date();
+    const fmt = d => d.toISOString().slice(0, 10);
+    if (p === 'all') {
+      fromEl.value = ''; toEl.value = '';
+      dateRow.style.display = 'none';
+    } else if (p === 'month') {
+      const start = new Date(today.getFullYear(), today.getMonth(), 1);
+      fromEl.value = fmt(start); toEl.value = fmt(today);
+      dateRow.style.display = 'flex';
+    } else if (p === 'quarter') {
+      const qm = Math.floor(today.getMonth() / 3) * 3;
+      const start = new Date(today.getFullYear(), qm, 1);
+      fromEl.value = fmt(start); toEl.value = fmt(today);
+      dateRow.style.display = 'flex';
+    } else if (p === 'year') {
+      const start = new Date(today.getFullYear(), 0, 1);
+      fromEl.value = fmt(start); toEl.value = fmt(today);
+      dateRow.style.display = 'flex';
+    } else {
+      dateRow.style.display = 'flex';
+    }
+    updatePreview();
+  }
+
+  modal.querySelectorAll('.period-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      modal.querySelectorAll('.period-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      setPeriod(btn.dataset.period);
+    });
+  });
+
+  fromEl.addEventListener('change', updatePreview);
+  toEl.addEventListener('change', updatePreview);
+  noDateEl.addEventListener('change', updatePreview);
+
+  const close = () => modal.remove();
+  modal.querySelector('#exportModalClose').addEventListener('click', close);
+  modal.querySelector('#exportModalCancel').addEventListener('click', close);
+  modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+
+  modal.querySelector('#exportModalGo').addEventListener('click', () => {
+    const from = fromEl.value;
+    const to = toEl.value;
+    const includeNoDate = noDateEl.checked;
+    const period = formatPeriod(from, to);
+    close();
+    if (exportType === 'students') exportStudents(from, to, includeNoDate, period);
+    else if (exportType === 'dashboard') exportDashboard(from, to, includeNoDate, period);
+    else if (exportType === 'practices') exportPractices(from, to, includeNoDate, period);
+  });
+}
+
+function exportStudents(from, to, includeNoDate, period) {
+  const all = filterByPeriod(students(), from, to, includeNoDate);
+  const header = ['#', 'Имя', 'Сегмент', 'Дата', 'Занятий', 'Вебинаров', 'Ретритов', 'Всего', 'Активность', 'Запрос', 'Цели', 'Проблемы', 'Барьеры', 'Желаемые результаты', 'Индивидуальные особенности'];
   const rows = all
     .sort((a, b) => ((b.weeks||0)+(b.webinars||0)+(b.retreats||0)) - ((a.weeks||0)+(a.webinars||0)+(a.retreats||0)))
     .map((s, i) => {
       const total = (s.weeks||0) + (s.webinars||0) + (s.retreats||0);
-      return [i+1, s.name, SEGMENT_NAMES[segmentOf(s)], s.weeks||0, s.webinars||0, s.retreats||0, total, activityLevel(s).label, s.initialRequest||'', s.currentGoals||'', s.problems||'', s.barriers||'', s.desiredResults||'', s.individualNotes||''];
+      return [i+1, s.name, SEGMENT_NAMES[segmentOf(s)], s.joinDate||'—', s.weeks||0, s.webinars||0, s.retreats||0, total, activityLevel(s).label, s.initialRequest||'', s.currentGoals||'', s.problems||'', s.barriers||'', s.desiredResults||'', s.individualNotes||''];
     });
-  downloadXlsx([{ name: 'Ученики', data: [header, ...rows] }], 'CRM_Ученики.xlsx');
+  const title = [['CRM Школа КосмоЙоги — Ученики'], [`Период: ${period}`, `Дата выгрузки: ${new Date().toLocaleDateString('ru-RU')}`], []];
+  downloadXlsx([{ name: 'Ученики', data: [...title, header, ...rows] }], `CRM_Ученики_${period.replace(/\s/g,'_')}.xlsx`);
 }
 
-function exportDashboard() {
-  const all = students();
+function exportDashboard(from, to, includeNoDate, period) {
+  const all = filterByPeriod(students(), from, to, includeNoDate);
   const seg1 = all.filter(s => segmentOf(s) === 1);
   const seg2 = all.filter(s => segmentOf(s) === 2);
   const seg3 = all.filter(s => segmentOf(s) === 3);
@@ -41,6 +176,9 @@ function exportDashboard() {
   const totalR = all.reduce((s, st) => s + (st.retreats||0), 0);
 
   const stats = [
+    ['CRM Школа КосмоЙоги — Статистика'],
+    [`Период: ${period}`, `Дата выгрузки: ${new Date().toLocaleDateString('ru-RU')}`],
+    [],
     ['Показатель', 'Значение'],
     ['Всего учеников', all.length],
     ['Занятий посещено', totalW],
@@ -69,23 +207,24 @@ function exportDashboard() {
   downloadXlsx([
     { name: 'Сводка', data: stats },
     { name: 'Рейтинг', data: top },
-  ], 'CRM_Статистика.xlsx');
+  ], `CRM_Статистика_${period.replace(/\s/g,'_')}.xlsx`);
 }
 
-function exportPractices() {
-  const all = students().filter(s => (s.practices||[]).length > 0);
+function exportPractices(from, to, includeNoDate, period) {
+  const all = filterByPeriod(students(), from, to, includeNoDate).filter(s => (s.practices||[]).length > 0);
   if (all.length === 0) {
-    const data = [['Имя', 'Практики'], ['Нет данных о практиках учеников', '']];
-    downloadXlsx([{ name: 'Практики', data }], 'CRM_Практики.xlsx');
+    const data = [['CRM Школа КосмоЙоги — Практики'], [`Период: ${period}`], [], ['Имя', 'Практики'], ['Нет данных о практиках учеников', '']];
+    downloadXlsx([{ name: 'Практики', data }], `CRM_Практики_${period.replace(/\s/g,'_')}.xlsx`);
     return;
   }
   const allPractices = [...LEVEL_1, ...LEVEL_2, ...LEVEL_3, ...TRIGGER_MEDITATIONS];
+  const title = [['CRM Школа КосмоЙоги — Практики'], [`Период: ${period}`, `Дата выгрузки: ${new Date().toLocaleDateString('ru-RU')}`], []];
   const header = ['Имя', 'Сегмент', ...allPractices];
   const rows = all.map(s => {
     const pracs = s.practices || [];
     return [s.name, SEGMENT_NAMES[segmentOf(s)], ...allPractices.map(p => pracs.includes(p) ? '✓' : '')];
   });
-  downloadXlsx([{ name: 'Практики', data: [header, ...rows] }], 'CRM_Практики.xlsx');
+  downloadXlsx([{ name: 'Практики', data: [...title, header, ...rows] }], `CRM_Практики_${period.replace(/\s/g,'_')}.xlsx`);
 }
 
 // ── State ──
@@ -226,10 +365,7 @@ export function render(container) {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         exportMenu.classList.remove('open');
-        const type = btn.dataset.export;
-        if (type === 'students') exportStudents();
-        else if (type === 'dashboard') exportDashboard();
-        else if (type === 'practices') exportPractices();
+        showExportModal(btn.dataset.export);
       });
     });
   }
@@ -883,6 +1019,64 @@ const CRM_STYLES = `<style>
   color: var(--text-primary); font-size: 0.85rem; cursor: pointer; text-align: left;
 }
 .export-item:hover { background: var(--accent-purple); color: #fff; }
+
+/* Export modal */
+.export-modal-overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 1000;
+  display: flex; align-items: center; justify-content: center;
+}
+.export-modal {
+  background: var(--bg-card); border: 1px solid #334155; border-radius: 12px;
+  width: 420px; max-width: 95vw; box-shadow: 0 12px 40px rgba(0,0,0,.5);
+}
+.export-modal-header {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 16px 20px; border-bottom: 1px solid #334155;
+}
+.export-modal-header h3 { margin: 0; color: var(--text-primary); font-size: 1.1rem; }
+.export-modal-close {
+  background: none; border: none; color: var(--text-secondary); font-size: 1.2rem; cursor: pointer;
+}
+.export-modal-body { padding: 20px; }
+.export-period-row { margin-bottom: 14px; }
+.export-period-row > label { display: block; color: var(--text-secondary); font-size: 0.8rem; margin-bottom: 8px; }
+.export-period-preset { display: flex; gap: 4px; flex-wrap: wrap; }
+.period-btn {
+  padding: 6px 12px; border: 1px solid #334155; background: transparent;
+  color: var(--text-secondary); border-radius: 6px; cursor: pointer; font-size: 0.8rem;
+}
+.period-btn.active { background: var(--accent-purple); color: #fff; border-color: var(--accent-purple); }
+.export-date-row {
+  display: flex; gap: 12px; margin-bottom: 14px;
+}
+.export-date-field { flex: 1; }
+.export-date-field label { display: block; color: var(--text-secondary); font-size: 0.75rem; margin-bottom: 4px; }
+.export-date-field input[type="date"] {
+  width: 100%; padding: 8px; border: 1px solid #334155; border-radius: 6px;
+  background: var(--bg-secondary); color: var(--text-primary); font-size: 0.85rem;
+}
+.export-nodate-row {
+  margin-bottom: 14px; color: var(--text-secondary); font-size: 0.8rem;
+}
+.export-nodate-row input { margin-right: 6px; }
+.export-preview {
+  padding: 10px; background: var(--bg-secondary); border-radius: 6px;
+  color: var(--text-secondary); font-size: 0.85rem; text-align: center;
+}
+.export-preview strong { color: var(--accent-purple); }
+.export-modal-footer {
+  display: flex; justify-content: flex-end; gap: 8px;
+  padding: 14px 20px; border-top: 1px solid #334155;
+}
+.export-modal-cancel {
+  padding: 8px 16px; border: 1px solid #334155; background: transparent;
+  color: var(--text-secondary); border-radius: 6px; cursor: pointer; font-size: 0.85rem;
+}
+.export-modal-go {
+  padding: 8px 20px; border: none; background: #059669;
+  color: #fff; border-radius: 6px; cursor: pointer; font-size: 0.85rem; font-weight: 600;
+}
+.export-modal-go:hover { background: #047857; }
 
 /* Stats */
 .dash-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
