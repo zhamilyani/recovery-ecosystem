@@ -240,6 +240,50 @@ function exportPractices(from, to, includeNoDate, period) {
 }
 
 // ── State ──
+function exportStudentCard(s) {
+  const seg = segmentOf(s);
+  const act = activityLevel(s);
+  const total = (s.weeks||0)+(s.webinars||0)+(s.retreats||0);
+  const prac = s.practices || [];
+  const allPrac = s.allPractices || prac;
+  const date = new Date().toLocaleDateString('ru-RU');
+
+  const info = [
+    [`Карточка ученика: ${s.name}`],
+    [`Дата выгрузки: ${date}`],
+    [],
+    ['Показатель', 'Значение'],
+    ['Сегмент', SEGMENT_NAMES[seg]],
+    ['Активность', act.label],
+    ['Йога Цигун', s.weeks || 0],
+    ['Вебинаров', s.webinars || 0],
+    ['Ретритов', s.retreats || 0],
+    ['Всего', total],
+    [],
+    ['Индивидуальная карта', ''],
+    ['Запрос при входе', s.initialRequest || ''],
+    ['Цели и задачи', s.currentGoals || ''],
+    ['Проблемы и сложности', s.problems || ''],
+    ['Барьеры', s.barriers || ''],
+    ['Желаемые результаты', s.desiredResults || ''],
+    ['Индивидуальные особенности', s.individualNotes || ''],
+  ];
+
+  const catalogHeader = ['Уровень', 'Практика', 'Пройдена'];
+  const catalogRows = ALL_PRACTICES.flatMap(g =>
+    g.items.map(p => [g.name, p, prac.includes(p) ? '✓' : ''])
+  );
+
+  const sonastrHeader = ['№', 'Сонастройка', 'В каталоге'];
+  const sonastrRows = allPrac.map((p, i) => [i + 1, p, prac.includes(p) ? '✓' : '']);
+
+  downloadXlsx([
+    { name: 'Карточка', data: [...info] },
+    { name: 'Каталог практик', data: [[`Каталог практик — ${s.name}`], [`Пройдено: ${prac.length} из ${[...LEVEL_1,...LEVEL_2,...LEVEL_3,...TRIGGER_MEDITATIONS].length}`], [], catalogHeader, ...catalogRows] },
+    { name: 'Все сонастройки', data: [[`Все сонастройки — ${s.name}`], [`Всего: ${allPrac.length}`], [], sonastrHeader, ...sonastrRows] },
+  ], `Карточка_${s.name.replace(/\s/g, '_')}.xlsx`);
+}
+
 let tab = 'dashboard';
 let search = '';
 let segFilter = 'all';
@@ -563,6 +607,15 @@ function renderStudents(body, all) {
     });
   }
 
+  // Export card handler
+  const exportBtn = body.querySelector('#exportCard');
+  if (exportBtn) {
+    exportBtn.addEventListener('click', () => {
+      const s = students().find(s => s.id === selectedId);
+      if (s) exportStudentCard(s);
+    });
+  }
+
   // Practice toggle handler
   body.querySelectorAll('.practice-check').forEach(cb => {
     cb.addEventListener('change', () => {
@@ -598,6 +651,7 @@ function renderCard(s) {
       <div class="card-head">
         <h3>${s.name}</h3>
         <span class="seg-pill" style="background:${SEGMENT_COLORS[seg]}22;color:${SEGMENT_COLORS[seg]}">${SEGMENT_NAMES[seg]}</span>
+        <button class="btn-export-card" id="exportCard" title="Выгрузить карточку в Excel">📥 Выгрузить</button>
       </div>
 
       <div class="card-stats">
@@ -1191,6 +1245,11 @@ const CRM_STYLES = `<style>
 }
 .card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
 .card-head h3 { color: var(--text-primary); margin: 0; font-size: 1.1rem; flex: 1; }
+.btn-export-card {
+  background: rgba(16,185,129,0.15); color: #10b981; border: 1px solid rgba(16,185,129,0.3);
+  padding: 4px 10px; border-radius: 6px; cursor: pointer; font-size: 0.78rem; white-space: nowrap;
+}
+.btn-export-card:hover { background: rgba(16,185,129,0.25); }
 .card-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
 .mini-stat { text-align: center; background: rgba(0,0,0,0.2); border-radius: 8px; padding: 8px 4px; }
 .mini-stat span { display: block; font-size: 1.2rem; font-weight: bold; color: var(--accent-purple); }
