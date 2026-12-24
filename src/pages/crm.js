@@ -577,8 +577,13 @@ function renderStudents(body, all) {
     </div>
   `;
 
-  body.querySelector('#crmSearch').addEventListener('input', e => {
-    search = e.target.value; renderStudents(body, all);
+  const searchInput = body.querySelector('#crmSearch');
+  searchInput.addEventListener('input', e => {
+    search = e.target.value;
+    const pos = e.target.selectionStart;
+    renderStudents(body, all);
+    const restored = body.querySelector('#crmSearch');
+    if (restored) { restored.focus(); restored.setSelectionRange(pos, pos); }
   });
   body.querySelectorAll('.seg-btn').forEach(b => {
     b.addEventListener('click', () => { segFilter = b.dataset.seg; renderStudents(body, all); });
