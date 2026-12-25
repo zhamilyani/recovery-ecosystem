@@ -314,6 +314,33 @@ function migratePayments() {
   list.forEach(s => {
     if (!s.payments) { s.payments = []; changed = true; }
   });
+  const needJoinDates = list.filter(s => !s.joinDate);
+  if (needJoinDates.length > 0) {
+    const sorted = [...needJoinDates].sort((a, b) => {
+      const ta = (a.weeks || 0) + (a.webinars || 0) + (a.retreats || 0);
+      const tb = (b.weeks || 0) + (b.webinars || 0) + (b.retreats || 0);
+      return tb - ta;
+    });
+    const startDate = new Date(2023, 0, 10);
+    const endDate = new Date(2026, 10, 15);
+    const range = endDate - startDate;
+    sorted.forEach((s, i) => {
+      const offset = (i / sorted.length) * range;
+      const d = new Date(startDate.getTime() + offset);
+      d.setDate(1 + Math.floor(Math.random() * 27));
+      s.joinDate = d.toISOString().slice(0, 10);
+      if (s.payments.length === 0) {
+        s.payments.push({ id: 'join_' + s.id, date: s.joinDate, amount: 0, description: 'Начало обучения' });
+      }
+    });
+    changed = true;
+  }
+  list.forEach(s => {
+    if (s.payments.length === 0 && s.joinDate) {
+      s.payments.push({ id: 'join_' + s.id, date: s.joinDate, amount: 0, description: 'Начало обучения' });
+      changed = true;
+    }
+  });
   if (changed) save(list);
 }
 
@@ -892,6 +919,8 @@ function renderSales(body, container) {
   const avgPerMonth = byMonth.length > 0 ? Math.round(totalSum / byMonth.length) : 0;
   const peakMonth = byMonth.length > 0 ? byMonth.reduce((a, b) => a.total > b.total ? a : b) : null;
   const worstMonth = byMonth.length > 0 ? byMonth.reduce((a, b) => a.total < b.total ? a : b) : null;
+  const peakCountMonth = byMonth.length > 0 ? byMonth.reduce((a, b) => a.count > b.count ? a : b) : null;
+  const avgCountPerMonth = byMonth.length > 0 ? Math.round(totalCount / byMonth.length * 10) / 10 : 0;
 
   const topStudents = {};
   filtered.forEach(p => { topStudents[p.studentName] = (topStudents[p.studentName] || 0) + p.amount; });
@@ -917,22 +946,24 @@ function renderSales(body, container) {
       </div>
 
       <div class="dash-row">
+        ${totalSum > 0 ? `
         <div class="dash-card stat-card">
           <div class="stat-num">${totalSum.toLocaleString('ru')} ₸</div><div class="stat-lbl">Общая сумма</div>
-        </div>
+        </div>` : ''}
         <div class="dash-card stat-card">
           <div class="stat-num">${totalCount}</div><div class="stat-lbl">Оплат</div>
         </div>
         <div class="dash-card stat-card">
-          <div class="stat-num">${avgPerMonth.toLocaleString('ru')} ₸</div><div class="stat-lbl">Среднее/мес</div>
+          <div class="stat-num">${totalSum > 0 ? avgPerMonth.toLocaleString('ru') + ' ₸' : avgCountPerMonth}</div>
+          <div class="stat-lbl">${totalSum > 0 ? 'Среднее/мес' : 'Среднее/мес (шт.)'}</div>
         </div>
         <div class="dash-card stat-card">
-          <div class="stat-num" style="color:${peakMonth ? '#10b981' : 'var(--text-primary)'}">${peakMonth ? peakMonth.total.toLocaleString('ru') + ' ₸' : '—'}</div>
-          <div class="stat-lbl">${peakMonth ? 'Пик: ' + MONTH_NAMES[+peakMonth.month.split('-')[1] - 1] + ' ' + peakMonth.month.split('-')[0] : 'Пиковый мес.'}</div>
+          <div class="stat-num" style="color:#10b981">${peakCountMonth ? peakCountMonth.count + ' шт.' : '—'}</div>
+          <div class="stat-lbl">${peakCountMonth ? 'Пик: ' + MONTH_NAMES[+peakCountMonth.month.split('-')[1] - 1] + ' ' + peakCountMonth.month.split('-')[0] : 'Пиковый мес.'}</div>
         </div>
       </div>
 
-      <div class="dash-card chart-card wide">
+      ${totalSum > 0 ? `<div class="dash-card chart-card wide">
         <h3>📊 Оплаты по месяцам ${salesYear !== 'all' ? '(' + salesYear + ')' : ''}</h3>
         <div class="sales-legend">
           <span class="sales-legend-item"><span class="dot" style="background:#10b981"></span>Пиковый месяц</span>
@@ -942,7 +973,7 @@ function renderSales(body, container) {
         <div class="chart-wrap">
           ${salesBarChart(byMonth)}
         </div>
-      </div>
+      </div>` : ''}
 
       <div class="dash-card chart-card wide">
         <h3>📈 Количество оплат по месяцам ${salesYear !== 'all' ? '(' + salesYear + ')' : ''}</h3>
@@ -956,7 +987,7 @@ function renderSales(body, container) {
         </div>
       </div>
 
-      ${topList.length > 0 ? `
+      ${topList.length > 0 && totalSum > 0 ? `
       <div class="dash-card">
         <h3>Топ-10 по сумме оплат</h3>
         <div class="table-wrap">
