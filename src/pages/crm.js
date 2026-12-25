@@ -323,13 +323,15 @@ function allPayments() {
 
 function paymentsByMonth(payments) {
   const map = {};
+  const cnt = {};
   payments.forEach(p => {
     if (!p.date) return;
     const key = p.date.substring(0, 7);
     map[key] = (map[key] || 0) + (p.amount || 0);
+    cnt[key] = (cnt[key] || 0) + 1;
   });
   const keys = Object.keys(map).sort();
-  return keys.map(k => ({ month: k, total: map[k] }));
+  return keys.map(k => ({ month: k, total: map[k], count: cnt[k] || 0 }));
 }
 
 function paymentYears(payments) {
@@ -853,6 +855,29 @@ function salesBarChart(data, maxH = 180) {
   return `<div style="overflow-x:auto;"><svg viewBox="0 0 ${totalW} ${maxH + 40}" width="${Math.max(totalW, 300)}" height="${maxH + 50}">${bars}</svg></div>`;
 }
 
+function salesCountChart(data, maxH = 160) {
+  if (data.length === 0) return '<p style="color:var(--text-secondary);text-align:center;padding:40px;">Нет данных об оплатах</p>';
+  const max = Math.max(...data.map(d => d.count), 1);
+  const w = Math.max(28, Math.min(48, 600 / data.length));
+  const gap = 6;
+  const totalW = data.length * (w + gap);
+  const bars = data.map((d, i) => {
+    const h = (d.count / max) * maxH;
+    const x = i * (w + gap);
+    const [y, m] = d.month.split('-');
+    const label = MONTH_NAMES[+m - 1] + ' ' + y.slice(2);
+    const isPeak = d.count === max;
+    const isMin = d.count === Math.min(...data.map(dd => dd.count));
+    let color = '#6366f1';
+    if (isPeak) color = '#10b981';
+    if (isMin && data.length > 1) color = '#ef4444';
+    return `<rect x="${x}" y="${maxH - h}" width="${w}" height="${h}" rx="4" fill="${color}" opacity="0.85"/>
+      <text x="${x + w / 2}" y="${maxH + 16}" text-anchor="middle" fill="var(--text-secondary)" font-size="9" transform="rotate(-45 ${x + w / 2} ${maxH + 16})">${label}</text>
+      <text x="${x + w / 2}" y="${maxH - h - 6}" text-anchor="middle" fill="var(--text-primary)" font-size="11" font-weight="bold">${d.count}</text>`;
+  }).join('');
+  return `<div style="overflow-x:auto;"><svg viewBox="0 0 ${totalW} ${maxH + 40}" width="${Math.max(totalW, 300)}" height="${maxH + 50}">${bars}</svg></div>`;
+}
+
 function renderSales(body, container) {
   const all = allPayments();
   let filtered = all;
@@ -916,6 +941,18 @@ function renderSales(body, container) {
         </div>
         <div class="chart-wrap">
           ${salesBarChart(byMonth)}
+        </div>
+      </div>
+
+      <div class="dash-card chart-card wide">
+        <h3>📈 Количество оплат по месяцам ${salesYear !== 'all' ? '(' + salesYear + ')' : ''}</h3>
+        <div class="sales-legend">
+          <span class="sales-legend-item"><span class="dot" style="background:#10b981"></span>Максимум</span>
+          <span class="sales-legend-item"><span class="dot" style="background:#ef4444"></span>Минимум</span>
+          <span class="sales-legend-item"><span class="dot" style="background:#6366f1"></span>Остальные</span>
+        </div>
+        <div class="chart-wrap">
+          ${salesCountChart(byMonth)}
         </div>
       </div>
 
