@@ -289,6 +289,9 @@ let search = '';
 let segFilter = 'all';
 let selectedId = null;
 let practiceTab = null;
+let salesYear = 'all';
+let salesFrom = '';
+let salesTo = '';
 
 // ── Data helpers ──
 function students() { return get('crm_students') || []; }
@@ -303,6 +306,39 @@ function activityLevel(s) {
 }
 
 function segmentOf(s) { return determineSegment(s.practices || []); }
+
+function migratePayments() {
+  const list = students();
+  if (list.length === 0) return;
+  let changed = false;
+  list.forEach(s => {
+    if (!s.payments) { s.payments = []; changed = true; }
+  });
+  if (changed) save(list);
+}
+
+function allPayments() {
+  return students().flatMap(s => (s.payments || []).map(p => ({ ...p, studentName: s.name, studentId: s.id })));
+}
+
+function paymentsByMonth(payments) {
+  const map = {};
+  payments.forEach(p => {
+    if (!p.date) return;
+    const key = p.date.substring(0, 7);
+    map[key] = (map[key] || 0) + (p.amount || 0);
+  });
+  const keys = Object.keys(map).sort();
+  return keys.map(k => ({ month: k, total: map[k] }));
+}
+
+function paymentYears(payments) {
+  const years = new Set();
+  payments.forEach(p => { if (p.date) years.add(p.date.substring(0, 4)); });
+  return [...years].sort();
+}
+
+const MONTH_NAMES = ['Янв','Фев','Мар','Апр','Май','Июн','Июл','Авг','Сен','Окт','Ноя','Дек'];
 
 // ── Seed initial data if empty ──
 function seedIfEmpty() {
@@ -384,6 +420,7 @@ export function render(container) {
   if (!isAuthenticated()) { window.location.hash = '#/auth'; return; }
   seedIfEmpty();
   migrateAllPractices();
+  migratePayments();
   const all = students();
   const seg1 = all.filter(s => segmentOf(s) === 1);
   const seg2 = all.filter(s => segmentOf(s) === 2);
@@ -403,6 +440,7 @@ export function render(container) {
           <button class="crm-tab ${tab === 'students' ? 'active' : ''}" data-tab="students">Ученики (${all.length})</button>
           <button class="crm-tab ${tab === 'add' ? 'active' : ''}" data-tab="add">+ Добавить</button>
           <button class="crm-tab ${tab === 'practices' ? 'active' : ''}" data-tab="practices">Практики</button>
+          <button class="crm-tab ${tab === 'sales' ? 'active' : ''}" data-tab="sales">📊 Продажи</button>
           <div class="export-wrap">
             <button class="crm-tab export-btn" id="exportToggle">📥 Выгрузить</button>
             <div class="export-menu" id="exportMenu">
@@ -425,6 +463,7 @@ export function render(container) {
   else if (tab === 'students') renderStudents(body, all);
   else if (tab === 'add') renderAddForm(body, container);
   else if (tab === 'practices') renderPractices(body);
+  else if (tab === 'sales') renderSales(body, container);
 
   container.querySelectorAll('.crm-tab[data-tab]').forEach(b => {
     b.addEventListener('click', () => { tab = b.dataset.tab; selectedId = null; render(container); });
@@ -708,6 +747,23 @@ function renderCard(s) {
           </div>
         ` : '<p style="color:var(--text-secondary);font-size:0.85rem;">Нет данных о сонастройках</p>'}
       </div>
+
+      <div class="card-section">
+        <h4>💰 Оплаты (${(s.payments || []).length})</h4>
+        ${(s.payments || []).length > 0 ? `
+          <div class="table-wrap">
+            <table class="crm-tbl" style="margin-bottom:8px;">
+              <thead><tr><th>Дата</th><th>Сумма</th><th>Описание</th></tr></thead>
+              <tbody>
+                ${[...(s.payments || [])].sort((a, b) => (b.date || '').localeCompare(a.date || '')).map(p =>
+                  `<tr><td>${p.date || '—'}</td><td><b>${(p.amount || 0).toLocaleString('ru')} ₸</b></td><td>${p.description || ''}</td></tr>`
+                ).join('')}
+              </tbody>
+            </table>
+          </div>
+          <p style="color:var(--text-secondary);font-size:0.85rem;">Итого: <b style="color:#10b981">${(s.payments || []).reduce((sum, p) => sum + (p.amount || 0), 0).toLocaleString('ru')} ₸</b></p>
+        ` : '<p style="color:var(--text-secondary);font-size:0.85rem;">Нет записей об оплатах</p>'}
+      </div>
     </div>
   `;
 }
@@ -771,6 +827,200 @@ function renderPractices(body) {
       </div>
     </div>
   `;
+}
+
+// ── Sales tab ──
+function salesBarChart(data, maxH = 180) {
+  if (data.length === 0) return '<p style="color:var(--text-secondary);text-align:center;padding:40px;">Нет данных об оплатах</p>';
+  const max = Math.max(...data.map(d => d.total), 1);
+  const w = Math.max(28, Math.min(48, 600 / data.length));
+  const gap = 6;
+  const totalW = data.length * (w + gap);
+  const bars = data.map((d, i) => {
+    const h = (d.total / max) * maxH;
+    const x = i * (w + gap);
+    const [y, m] = d.month.split('-');
+    const label = MONTH_NAMES[+m - 1] + ' ' + y.slice(2);
+    const isPeak = d.total === max;
+    const isMin = d.total === Math.min(...data.map(dd => dd.total));
+    let color = '#7c3aed';
+    if (isPeak) color = '#10b981';
+    if (isMin && data.length > 1) color = '#ef4444';
+    return `<rect x="${x}" y="${maxH - h}" width="${w}" height="${h}" rx="4" fill="${color}" opacity="0.85"/>
+      <text x="${x + w / 2}" y="${maxH + 16}" text-anchor="middle" fill="var(--text-secondary)" font-size="9" transform="rotate(-45 ${x + w / 2} ${maxH + 16})">${label}</text>
+      <text x="${x + w / 2}" y="${maxH - h - 6}" text-anchor="middle" fill="var(--text-primary)" font-size="10" font-weight="bold">${(d.total / 1000).toFixed(0)}к</text>`;
+  }).join('');
+  return `<div style="overflow-x:auto;"><svg viewBox="0 0 ${totalW} ${maxH + 40}" width="${Math.max(totalW, 300)}" height="${maxH + 50}">${bars}</svg></div>`;
+}
+
+function renderSales(body, container) {
+  const all = allPayments();
+  let filtered = all;
+  if (salesYear !== 'all') filtered = filtered.filter(p => p.date && p.date.startsWith(salesYear));
+  if (salesFrom) filtered = filtered.filter(p => p.date && p.date >= salesFrom);
+  if (salesTo) filtered = filtered.filter(p => p.date && p.date <= salesTo);
+
+  const years = paymentYears(all);
+  const byMonth = paymentsByMonth(filtered);
+  const totalSum = filtered.reduce((s, p) => s + (p.amount || 0), 0);
+  const totalCount = filtered.length;
+  const avgPerMonth = byMonth.length > 0 ? Math.round(totalSum / byMonth.length) : 0;
+  const peakMonth = byMonth.length > 0 ? byMonth.reduce((a, b) => a.total > b.total ? a : b) : null;
+  const worstMonth = byMonth.length > 0 ? byMonth.reduce((a, b) => a.total < b.total ? a : b) : null;
+
+  const topStudents = {};
+  filtered.forEach(p => { topStudents[p.studentName] = (topStudents[p.studentName] || 0) + p.amount; });
+  const topList = Object.entries(topStudents).sort((a, b) => b[1] - a[1]).slice(0, 10);
+
+  body.innerHTML = `
+    <div class="sales-page">
+      <div class="sales-filters">
+        <div class="sales-filter-group">
+          <label>Год:</label>
+          <div class="seg-filters">
+            <button class="seg-btn ${salesYear === 'all' ? 'active' : ''}" data-sy="all">Все</button>
+            ${years.map(y => `<button class="seg-btn ${salesYear === y ? 'active' : ''}" data-sy="${y}">${y}</button>`).join('')}
+          </div>
+        </div>
+        <div class="sales-filter-group">
+          <label>Период:</label>
+          <input type="date" class="sales-date-input" id="salesFrom" value="${salesFrom}">
+          <span>—</span>
+          <input type="date" class="sales-date-input" id="salesTo" value="${salesTo}">
+          ${salesFrom || salesTo ? '<button class="seg-btn" id="salesClearDates">✕ Сброс</button>' : ''}
+        </div>
+      </div>
+
+      <div class="dash-row">
+        <div class="dash-card stat-card">
+          <div class="stat-num">${totalSum.toLocaleString('ru')} ₸</div><div class="stat-lbl">Общая сумма</div>
+        </div>
+        <div class="dash-card stat-card">
+          <div class="stat-num">${totalCount}</div><div class="stat-lbl">Оплат</div>
+        </div>
+        <div class="dash-card stat-card">
+          <div class="stat-num">${avgPerMonth.toLocaleString('ru')} ₸</div><div class="stat-lbl">Среднее/мес</div>
+        </div>
+        <div class="dash-card stat-card">
+          <div class="stat-num" style="color:${peakMonth ? '#10b981' : 'var(--text-primary)'}">${peakMonth ? peakMonth.total.toLocaleString('ru') + ' ₸' : '—'}</div>
+          <div class="stat-lbl">${peakMonth ? 'Пик: ' + MONTH_NAMES[+peakMonth.month.split('-')[1] - 1] + ' ' + peakMonth.month.split('-')[0] : 'Пиковый мес.'}</div>
+        </div>
+      </div>
+
+      <div class="dash-card chart-card wide">
+        <h3>📊 Оплаты по месяцам ${salesYear !== 'all' ? '(' + salesYear + ')' : ''}</h3>
+        <div class="sales-legend">
+          <span class="sales-legend-item"><span class="dot" style="background:#10b981"></span>Пиковый месяц</span>
+          <span class="sales-legend-item"><span class="dot" style="background:#ef4444"></span>Минимальный</span>
+          <span class="sales-legend-item"><span class="dot" style="background:#7c3aed"></span>Остальные</span>
+        </div>
+        <div class="chart-wrap">
+          ${salesBarChart(byMonth)}
+        </div>
+      </div>
+
+      ${topList.length > 0 ? `
+      <div class="dash-card">
+        <h3>Топ-10 по сумме оплат</h3>
+        <div class="table-wrap">
+          <table class="crm-tbl">
+            <thead><tr><th>#</th><th>Ученик</th><th>Сумма</th></tr></thead>
+            <tbody>
+              ${topList.map(([name, sum], i) => `<tr><td>${i + 1}</td><td>${name}</td><td><b>${sum.toLocaleString('ru')} ₸</b></td></tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>` : ''}
+
+      <div class="dash-card">
+        <h3>Добавить оплату</h3>
+        <div class="add-payment-form">
+          <div class="payment-row">
+            <div class="payment-field">
+              <label>Ученик</label>
+              <input type="text" id="payStudent" list="payStudentList" placeholder="Имя ученика...">
+              <datalist id="payStudentList">
+                ${students().sort((a, b) => a.name.localeCompare(b.name)).map(s => `<option value="${s.name}">`).join('')}
+              </datalist>
+            </div>
+            <div class="payment-field">
+              <label>Дата</label>
+              <input type="date" id="payDate" value="${new Date().toISOString().slice(0, 10)}">
+            </div>
+            <div class="payment-field">
+              <label>Сумма (₸)</label>
+              <input type="number" id="payAmount" placeholder="0" min="0">
+            </div>
+            <div class="payment-field">
+              <label>Описание</label>
+              <input type="text" id="payDesc" placeholder="За что оплата...">
+            </div>
+          </div>
+          <button class="btn-save" id="addPaymentBtn">Добавить оплату</button>
+        </div>
+      </div>
+
+      ${filtered.length > 0 ? `
+      <div class="dash-card">
+        <h3>Последние оплаты</h3>
+        <div class="table-wrap">
+          <table class="crm-tbl">
+            <thead><tr><th>Дата</th><th>Ученик</th><th>Сумма</th><th>Описание</th><th></th></tr></thead>
+            <tbody>
+              ${[...filtered].sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 50).map(p => `<tr>
+                <td>${p.date || '—'}</td>
+                <td>${p.studentName}</td>
+                <td><b>${(p.amount || 0).toLocaleString('ru')} ₸</b></td>
+                <td>${p.description || ''}</td>
+                <td><button class="btn-del-pay" data-sid="${p.studentId}" data-pid="${p.id}" title="Удалить">🗑</button></td>
+              </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>` : ''}
+    </div>
+  `;
+
+  body.querySelectorAll('[data-sy]').forEach(b => {
+    b.addEventListener('click', () => { salesYear = b.dataset.sy; renderSales(body, container); });
+  });
+  const fromInput = body.querySelector('#salesFrom');
+  const toInput = body.querySelector('#salesTo');
+  if (fromInput) fromInput.addEventListener('change', e => { salesFrom = e.target.value; renderSales(body, container); });
+  if (toInput) toInput.addEventListener('change', e => { salesTo = e.target.value; renderSales(body, container); });
+  const clearBtn = body.querySelector('#salesClearDates');
+  if (clearBtn) clearBtn.addEventListener('click', () => { salesFrom = ''; salesTo = ''; renderSales(body, container); });
+
+  const addBtn = body.querySelector('#addPaymentBtn');
+  if (addBtn) {
+    addBtn.addEventListener('click', () => {
+      const name = body.querySelector('#payStudent').value.trim();
+      const date = body.querySelector('#payDate').value;
+      const amount = +body.querySelector('#payAmount').value;
+      const desc = body.querySelector('#payDesc').value.trim();
+      if (!name || !amount) return;
+      const list = students();
+      const student = list.find(s => s.name === name);
+      if (!student) { addBtn.textContent = 'Ученик не найден'; setTimeout(() => { addBtn.textContent = 'Добавить оплату'; }, 1500); return; }
+      if (!student.payments) student.payments = [];
+      student.payments.push({ id: 'pay_' + Date.now(), date, amount, description: desc });
+      save(list);
+      addBtn.textContent = 'Добавлено ✓';
+      setTimeout(() => { renderSales(body, container); }, 500);
+    });
+  }
+
+  body.querySelectorAll('.btn-del-pay').forEach(b => {
+    b.addEventListener('click', () => {
+      const list = students();
+      const student = list.find(s => s.id === b.dataset.sid);
+      if (student && student.payments) {
+        student.payments = student.payments.filter(p => p.id !== b.dataset.pid);
+        save(list);
+        renderSales(body, container);
+      }
+    });
+  });
 }
 
 // ── Seed data (top 150 real students from xlsx) ──
@@ -1392,5 +1642,35 @@ const CRM_STYLES = `<style>
   .prac-tab { font-size: 0.6rem; padding: 2px 6px; }
   .prac-item { font-size: 0.74rem; }
   .seg-pill { font-size: 0.65rem; padding: 2px 6px; }
+}
+
+/* Sales tab */
+.sales-page { display: flex; flex-direction: column; gap: 16px; }
+.sales-filters { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin-bottom: 8px; }
+.sales-filter-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sales-filter-group label { color: var(--text-secondary); font-size: 0.85rem; white-space: nowrap; }
+.sales-date-input {
+  background: var(--bg-secondary); color: var(--text-primary); border: 1px solid #334155;
+  border-radius: 8px; padding: 6px 10px; font-size: 0.85rem;
+}
+.sales-legend { display: flex; gap: 16px; margin-bottom: 8px; }
+.sales-legend-item { display: flex; align-items: center; gap: 6px; font-size: 0.8rem; color: var(--text-secondary); }
+.add-payment-form { display: flex; flex-direction: column; gap: 12px; }
+.payment-row { display: grid; grid-template-columns: 2fr 1fr 1fr 2fr; gap: 12px; }
+.payment-field { display: flex; flex-direction: column; gap: 4px; }
+.payment-field label { font-size: 0.8rem; color: var(--text-secondary); }
+.payment-field input {
+  background: var(--bg-secondary); color: var(--text-primary); border: 1px solid #334155;
+  border-radius: 8px; padding: 8px 10px; font-size: 0.9rem;
+}
+.btn-del-pay {
+  background: none; border: none; cursor: pointer; font-size: 0.9rem; opacity: 0.5;
+  transition: opacity 0.2s;
+}
+.btn-del-pay:hover { opacity: 1; }
+
+@media (max-width: 700px) {
+  .payment-row { grid-template-columns: 1fr; }
+  .sales-filters { flex-direction: column; align-items: flex-start; }
 }
 </style>`;
